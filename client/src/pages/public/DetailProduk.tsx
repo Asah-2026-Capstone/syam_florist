@@ -7,10 +7,9 @@ import { EmptyState, ErrorState } from '@/components/shared/states'
 import { AvailabilityBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useProduct, useProducts } from '@/hooks/queries'
+import { useProduct, useProducts, useShopSetting } from '@/hooks/queries'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { ApiError } from '@/lib/api/errors'
-import { DUMMY_SETTING } from '@/lib/dummy/settings'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import type { Product } from '@/lib/types'
 
@@ -69,6 +68,7 @@ function RelatedProducts({ product }: { product: Product }) {
 export default function DetailProduk() {
   const { slug = '' } = useParams()
   const query = useProduct(slug)
+  const shop = useShopSetting().data
   usePageTitle(query.data?.name ?? 'Detail Produk')
 
   if (query.isPending) return <DetailSkeleton />
@@ -96,6 +96,7 @@ export default function DetailProduk() {
 
   const product = query.data
   const waText = `Halo Syam Florist, saya ingin bertanya tentang ${product.name}.`
+  const waHref = shop ? whatsappLink(shop.whatsappAdmin, waText) : undefined
   return (
     <>
       <div className="container-page pb-28 pt-6 md:pb-12 lg:pt-10">
@@ -165,7 +166,7 @@ export default function DetailProduk() {
               </li>
               <li className="flex gap-3">
                 <Wallet className="size-5 shrink-0 text-secondary" aria-hidden="true" />
-                Bayar DP {DUMMY_SETTING.dpPercent}% lewat transfer, pelunasan sebelum pengambilan.
+                Bayar DP {shop?.dpPercent ?? 50}% lewat transfer, pelunasan sebelum pengambilan.
               </li>
             </ul>
 
@@ -194,7 +195,7 @@ export default function DetailProduk() {
                 </>
               )}
               <Button asChild size="lg" variant="whatsapp">
-                <a href={whatsappLink(DUMMY_SETTING.whatsappAdmin, waText)} target="_blank" rel="noreferrer">
+                <a href={waHref} target="_blank" rel="noreferrer">
                   <WhatsappIcon className="size-5" />
                   Tanya via WhatsApp
                 </a>
@@ -214,7 +215,7 @@ export default function DetailProduk() {
             <Price value={product.price} className="text-title-md text-secondary" />
           </div>
           <Button asChild variant="whatsapp" size="icon">
-            <a href={whatsappLink(DUMMY_SETTING.whatsappAdmin, waText)} target="_blank" rel="noreferrer" aria-label="Tanya via WhatsApp">
+            <a href={waHref} target="_blank" rel="noreferrer" aria-label="Tanya via WhatsApp">
               <WhatsappIcon className="size-5" />
             </a>
           </Button>

@@ -412,18 +412,44 @@ export default function DetailPesanan() {
             <CardContent>
               <dl>
                 <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
-                <Row label="Produk">
-                  {order.product ? (
-                    <Link to={`/admin/produk/${order.product.id}/edit`} className="text-secondary underline underline-offset-2">
-                      {order.productNameSnapshot}
-                    </Link>
-                  ) : (
-                    order.productNameSnapshot
-                  )}
-                </Row>
-                <Row label="Jumlah × harga">
-                  {order.quantity} × {order.unitPrice ? formatRupiah(order.unitPrice) : 'belum ditentukan'}
-                </Row>
+                {order.items.length > 1 ? (
+                  <Row label={`Produk (${order.quantity} item)`}>
+                    <ul className="flex flex-col gap-2">
+                      {order.items.map((item) => (
+                        <li key={item.id} className="flex justify-between gap-3">
+                          <span>
+                            {item.productId ? (
+                              <Link to={`/admin/produk/${item.productId}/edit`} className="text-secondary underline underline-offset-2">
+                                {item.productNameSnapshot}
+                              </Link>
+                            ) : (
+                              item.productNameSnapshot
+                            )}
+                            <span className="block font-normal text-on-surface-variant">
+                              {item.quantity} × {formatRupiah(item.unitPrice)}
+                            </span>
+                          </span>
+                          <span className="shrink-0 tabular-nums">{formatRupiah(item.unitPrice * item.quantity)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Row>
+                ) : (
+                  <>
+                    <Row label="Produk">
+                      {order.product ? (
+                        <Link to={`/admin/produk/${order.product.id}/edit`} className="text-secondary underline underline-offset-2">
+                          {order.productNameSnapshot}
+                        </Link>
+                      ) : (
+                        order.productNameSnapshot
+                      )}
+                    </Row>
+                    <Row label="Jumlah × harga">
+                      {order.quantity} × {order.unitPrice ? formatRupiah(order.unitPrice) : 'belum ditentukan'}
+                    </Row>
+                  </>
+                )}
                 {order.type === 'CUSTOM' && (
                   <>
                     {order.customBaseCategory && <Row label="Kategori dasar">{CATEGORY_LABEL[order.customBaseCategory]}</Row>}

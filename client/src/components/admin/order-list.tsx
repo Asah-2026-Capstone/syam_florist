@@ -64,7 +64,11 @@ export function OrderList({ orders }: { orders: AdminOrderRow[] }) {
                 </TableCell>
                 <TableCell className="max-w-56">
                   <p className="line-clamp-2">{o.productNameSnapshot}</p>
-                  {o.quantity > 1 && <p className="text-body-sm text-on-surface-variant">× {o.quantity}</p>}
+                  {o.items.length > 1 ? (
+                    <p className="text-body-sm text-on-surface-variant">{o.quantity} item</p>
+                  ) : (
+                    o.quantity > 1 && <p className="text-body-sm text-on-surface-variant">× {o.quantity}</p>
+                  )}
                 </TableCell>
                 <TableCell className="whitespace-nowrap">
                   {formatDate(o.pickupDate)}
@@ -104,7 +108,7 @@ export function OrderList({ orders }: { orders: AdminOrderRow[] }) {
               </div>
               <p className="line-clamp-1 text-body-sm">
                 {o.productNameSnapshot}
-                {o.quantity > 1 && ` × ${o.quantity}`}
+                {o.items.length > 1 ? ` (${o.quantity} item)` : o.quantity > 1 && ` × ${o.quantity}`}
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 <PaymentStatusBadge status={o.paymentStatus} />

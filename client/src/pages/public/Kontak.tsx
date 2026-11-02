@@ -3,7 +3,9 @@ import { PageHeader, WhatsappIcon, whatsappLink } from '@/components/shared/misc
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { DUMMY_SETTING, SHOP_INFO } from '@/lib/dummy/settings'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useShopSetting } from '@/hooks/queries'
+import { SHOP_INFO } from '@/lib/shop-info'
 import { formatPhone } from '@/lib/format'
 
 // Peta statis dari ubin OpenStreetMap (zoom 16) di sekitar Jl. Margonda Raya, Depok.
@@ -57,6 +59,7 @@ function StaticMap() {
 
 export default function Kontak() {
   usePageTitle('Kontak & Lokasi Florist Depok')
+  const shop = useShopSetting()
   return (
     <div className="container-page py-8 md:py-12">
       <PageHeader
@@ -75,7 +78,13 @@ export default function Kontak() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <address className="not-italic text-body-md text-on-surface">{DUMMY_SETTING.shopAddress}</address>
+              {shop.data ? (
+                <address className="not-italic text-body-md text-on-surface">{shop.data.shopAddress}</address>
+              ) : shop.isError ? (
+                <p className="text-body-md text-on-surface-variant">Alamat belum bisa dimuat. Silakan muat ulang halaman.</p>
+              ) : (
+                <Skeleton className="h-12 w-full" />
+              )}
             </CardContent>
           </Card>
 
@@ -107,10 +116,10 @@ export default function Kontak() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <p className="text-body-md">{formatPhone(DUMMY_SETTING.whatsappAdmin)}</p>
+              {shop.data ? <p className="text-body-md">{formatPhone(shop.data.whatsappAdmin)}</p> : <Skeleton className="h-6 w-40" />}
               <Button asChild variant="whatsapp" size="lg">
                 <a
-                  href={whatsappLink(DUMMY_SETTING.whatsappAdmin, 'Halo Syam Florist, saya ingin bertanya.')}
+                  href={shop.data ? whatsappLink(shop.data.whatsappAdmin, 'Halo Syam Florist, saya ingin bertanya.') : undefined}
                   target="_blank"
                   rel="noreferrer"
                 >

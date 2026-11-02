@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Controller, useForm, type FieldErrors } from 'react-hook-form'
+import { Controller, useFieldArray, useForm, type FieldErrors } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
-import { AlertTriangle, CalendarDays, Clock, Flower2, Info, Package, Palette, Send, Store, Truck } from 'lucide-react'
+import { AlertTriangle, CalendarDays, Clock, Flower2, Info, Package, Palette, Plus, Send, Store, Trash2, Truck } from 'lucide-react'
 import { ProductImage } from '@/components/product/product-image'
 import { Field, FormErrorSummary } from '@/components/shared/field'
 import { ImageUpload } from '@/components/shared/image-upload'
@@ -18,28 +18,51 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { useCreateOrder, useProducts } from '@/hooks/queries'
+import { useCreateOrder, useProducts, useShopSetting } from '@/hooks/queries'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { ApiError, errorMessage } from '@/lib/api/errors'
+import { applyServerErrors } from '@/lib/form-errors'
 import { TIME_SLOTS, pickupDateBounds } from '@/lib/dates'
-import { DUMMY_SETTING } from '@/lib/dummy/settings'
 import { formatDate, formatRupiah } from '@/lib/format'
 import { CATEGORY_LABEL, METHOD_LABEL } from '@/lib/labels'
-import { dpAmount } from '@/lib/order-rules'
+import { MAX_ORDER_ITEMS, dpAmount } from '@/lib/order-rules'
 import { CATEGORIES, type Product } from '@/lib/types'
 import { MAX_REFERENCE_FILES, makeOrderSchema, type OrderFormValues } from '@/lib/validation'
 
+const ORDER_FIELDS = [
+  'items',
+  'customBaseCategory',
+  'customFlowerType',
+  'customColor',
+  'customShape',
+  'customNotes',
+  'customerName',
+  'customerPhone',
+  'pickupDate',
+  'pickupTime',
+  'method',
+  'deliveryAddress',
+  'cardMessage',
+  'referenceText',
+] as const
+
 function collectErrors(errors: FieldErrors<OrderFormValues>): string[] {
   const messages: string[] = []
-  for (const value of Object.values(errors)) {
-    if (!value) continue
-    if (typeof value.message === 'string' && value.message) messages.push(value.message)
-    else if (Array.isArray(value)) {
-      for (const item of value) if (item?.message) messages.push(item.message)
+  // Pesan bisa bersarang, misalnya items[1].productId atau items.root
+  const walk = (value: unknown) => {
+    if (!value || typeof value !== 'object') return
+    const { message } = value as { message?: unknown }
+    if (typeof message === 'string' && message) {
+      messages.push(message)
+      return
     }
+    for (const [key, child] of Object.entries(value)) if (key !== 'ref') walk(child)
   }
+  walk(errors)
   return [...new Set(messages)]
 }
+
+type SelectedLine = { product: Product; quantity: number }
 
 function focusFirstError() {
   requestAnimationFrame(() => {
@@ -68,16 +91,17 @@ function Section({ title, icon, children, step }: { title: string; icon: React.R
 
 function Summary({
   values,
-  product,
+  lines,
+  total,
   pending,
 }: {
   values: Partial<OrderFormValues>
-  product: Product | undefined
+  lines: SelectedLine[]
+  total: number
   pending: boolean
 }) {
+  const dpPercent = useShopSetting().data?.dpPercent ?? 50
   const isCustom = values.type === 'CUSTOM'
-  const qty = Number(values.quantity) || 1
-  const total = !isCustom && product ? product.price * qty : 0
   return (
     <Card className="lg:sticky lg:top-28">
       <CardHeader>
@@ -96,16 +120,20 @@ function Summary({
               </p>
             </div>
           </div>
-        ) : product ? (
-          <div className="flex gap-3">
-            <ProductImage src={product.imageUrls[0]} alt={product.name} width={160} sizes="64px" className="w-16 shrink-0 rounded-lg" />
-            <div className="min-w-0">
-              <p className="line-clamp-2 text-title-md">{product.name}</p>
-              <p className="text-body-sm text-on-surface-variant">
-                {qty} × {formatRupiah(product.price)}
-              </p>
-            </div>
-          </div>
+        ) : lines.length > 0 ? (
+          <ul className="flex flex-col gap-3">
+            {lines.map(({ product, quantity }) => (
+              <li key={product.id} className="flex gap-3">
+                <ProductImage src={product.imageUrls[0]} alt={product.name} width={160} sizes="64px" className="w-16 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-title-md">{product.name}</p>
+                  <p className="text-body-sm text-on-surface-variant">
+                    {quantity} × {formatRupiah(product.price)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-body-sm text-on-surface-variant">Belum ada produk yang dipilih.</p>
         )}
@@ -138,8 +166,8 @@ function Summary({
                 </dd>
               </div>
               <div className="flex justify-between text-body-sm text-on-surface-variant">
-                <dt>DP {DUMMY_SETTING.dpPercent}% yang perlu ditransfer</dt>
-                <dd className="font-bold tabular-nums text-secondary">{formatRupiah(dpAmount(total, DUMMY_SETTING.dpPercent))}</dd>
+                <dt>DP {dpPercent}% yang perlu ditransfer</dt>
+                <dd className="font-bold tabular-nums text-secondary">{formatRupiah(dpAmount(total, dpPercent))}</dd>
               </div>
             </>
           )}
@@ -162,6 +190,7 @@ export default function Pesan() {
   const [params] = useSearchParams()
   const slugParam = params.get('produk')
   const products = useProducts()
+  const shop = useShopSetting().data
   const createOrder = useCreateOrder()
   const schema = React.useMemo(() => makeOrderSchema(), [])
   const [submitted, setSubmitted] = React.useState(false)
@@ -171,8 +200,7 @@ export default function Pesan() {
     mode: 'onTouched',
     defaultValues: {
       type: params.get('jenis') === 'custom' ? 'CUSTOM' : 'PRODUK',
-      productId: undefined,
-      quantity: 1,
+      items: [{ productId: '', quantity: 1 }],
       customerName: '',
       customerPhone: '',
       pickupDate: '',
@@ -191,13 +219,14 @@ export default function Pesan() {
   const { register, control, watch, setValue, formState, trigger, getFieldState } = form
   const values = watch()
   const errors = formState.errors
+  const itemRows = useFieldArray({ control, name: 'items' })
 
   // Isi produk otomatis dari ?produk=slug
   const paramProduct = products.data?.find((p) => p.slug === slugParam)
   React.useEffect(() => {
-    if (paramProduct?.isAvailable && !form.getValues('productId')) {
+    if (paramProduct?.isAvailable && !form.getValues('items.0.productId')) {
       setValue('type', 'PRODUK')
-      setValue('productId', paramProduct.id)
+      setValue('items.0.productId', paramProduct.id)
     }
   }, [paramProduct, setValue, form])
 
@@ -206,7 +235,14 @@ export default function Pesan() {
     if (getFieldState('pickupDate').isTouched) trigger('pickupDate')
   }, [values.type, trigger, getFieldState])
 
-  const selectedProduct = products.data?.find((p) => p.id === values.productId)
+  const lines: SelectedLine[] = (values.items ?? []).flatMap((item) => {
+    const product = products.data?.find((p) => p.id === item.productId)
+    return product ? [{ product, quantity: Number(item.quantity) || 1 }] : []
+  })
+  const total = values.type === 'CUSTOM' ? 0 : lines.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
+  const chosenIds = new Set((values.items ?? []).map((i) => i.productId).filter(Boolean))
+  const availableCount = (products.data ?? []).filter((p) => p.isAvailable).length
+  const canAddRow = itemRows.fields.length < Math.min(MAX_ORDER_ITEMS, availableCount)
   const bounds = pickupDateBounds(values.type ?? 'PRODUK')
 
   const onSubmit = (data: OrderFormValues) => {
@@ -217,8 +253,11 @@ export default function Pesan() {
       },
       onError: (error) => {
         if (error instanceof ApiError && error.code === 'PRODUCT_UNAVAILABLE') {
-          form.setError('productId', { message: error.message })
+          // Server menandai baris yang habis, misalnya "items.1.productId"
+          if (!applyServerErrors(error, form.setError, ORDER_FIELDS)) form.setError('items.0.productId', { message: error.message })
           products.refetch()
+          focusFirstError()
+        } else if (applyServerErrors(error, form.setError, ORDER_FIELDS)) {
           focusFirstError()
         }
         toast.error('Pesanan gagal dikirim', { description: errorMessage(error) })
@@ -287,56 +326,107 @@ export default function Pesan() {
                 {products.isPending ? (
                   <Skeleton className="h-12 w-full" />
                 ) : (
-                  <Field id="productId" label="Produk" required error={errors.productId?.message}>
-                    {(fieldProps) => (
-                    <Controller
-                      control={control}
-                      name="productId"
-                      render={({ field }) => (
-                        <SelectField
-                          {...fieldProps}
-                          ref={field.ref}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          onBlur={field.onBlur}
-                          placeholder="Pilih produk dari katalog"
-                          options={(products.data ?? []).map((p) => ({
-                            value: p.id,
-                            disabled: !p.isAvailable,
-                            label: `${p.name} · ${formatRupiah(p.price)}${p.isAvailable ? '' : ' (Habis)'}`,
-                          }))}
-                        />
-                      )}
-                    />
-                    )}
-                  </Field>
+                  <ul className="flex flex-col gap-4" aria-label="Produk yang dipesan">
+                    {itemRows.fields.map((row, index) => {
+                      const product = products.data?.find((p) => p.id === values.items?.[index]?.productId)
+                      const rowErrors = errors.items?.[index]
+                      const number = itemRows.fields.length > 1 ? ` ${index + 1}` : ''
+                      return (
+                        <li key={row.id} className="flex flex-col gap-3 rounded-xl border border-outline-variant bg-surface-container-low/70 p-3 sm:p-4">
+                          <div className="flex items-end gap-2">
+                            <Field id={`items.${index}.productId`} label={`Produk${number}`} required error={rowErrors?.productId?.message} className="min-w-0 flex-1">
+                              {(fieldProps) => (
+                                <Controller
+                                  control={control}
+                                  name={`items.${index}.productId`}
+                                  render={({ field }) => (
+                                    <SelectField
+                                      {...fieldProps}
+                                      ref={field.ref}
+                                      value={field.value || undefined}
+                                      onValueChange={field.onChange}
+                                      onBlur={field.onBlur}
+                                      placeholder="Pilih produk dari katalog"
+                                      options={(products.data ?? []).map((p) => {
+                                        const takenElsewhere = p.id !== field.value && chosenIds.has(p.id)
+                                        return {
+                                          value: p.id,
+                                          disabled: !p.isAvailable || takenElsewhere,
+                                          label: `${p.name} · ${formatRupiah(p.price)}${!p.isAvailable ? ' (Habis)' : takenElsewhere ? ' (sudah dipilih)' : ''}`,
+                                        }
+                                      })}
+                                    />
+                                  )}
+                                />
+                              )}
+                            </Field>
+                            {itemRows.fields.length > 1 && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => itemRows.remove(index)}
+                                aria-label={`Hapus ${product?.name ?? `produk ${index + 1}`} dari pesanan`}
+                                className="shrink-0 px-3 text-error hover:bg-error-container"
+                              >
+                                <Trash2 aria-hidden="true" />
+                              </Button>
+                            )}
+                          </div>
+                          {product && (
+                            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                              <div className="flex flex-1 gap-3">
+                                <ProductImage src={product.imageUrls[0]} alt={product.name} width={200} sizes="80px" className="w-20 shrink-0 rounded-lg" />
+                                <div className="min-w-0">
+                                  <p className="text-title-md">{product.name}</p>
+                                  <p className="text-body-sm text-on-surface-variant">{CATEGORY_LABEL[product.category]}</p>
+                                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                                    <Price value={product.price} className="text-label-lg text-secondary" />
+                                    <AvailabilityBadge available={product.isAvailable} />
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <span className="text-label-lg">Jumlah</span>
+                                <Controller
+                                  control={control}
+                                  name={`items.${index}.quantity`}
+                                  render={({ field }) => (
+                                    <QuantityStepper id={`items.${index}.quantity`} value={Number(field.value) || 1} onChange={field.onChange} min={1} max={99} label={product.name} />
+                                  )}
+                                />
+                              </div>
+                            </div>
+                          )}
+                          {rowErrors?.quantity?.message && <p className="text-body-sm text-error">{rowErrors.quantity.message}</p>}
+                        </li>
+                      )
+                    })}
+                  </ul>
                 )}
-                {selectedProduct && (
-                  <div className="flex flex-col gap-4 rounded-xl border border-outline-variant bg-surface-container-low/70 p-3 sm:flex-row sm:items-center">
-                    <div className="flex flex-1 gap-3">
-                      <ProductImage src={selectedProduct.imageUrls[0]} alt={selectedProduct.name} width={200} sizes="80px" className="w-20 shrink-0 rounded-lg" />
-                      <div className="min-w-0">
-                        <p className="text-title-md">{selectedProduct.name}</p>
-                        <p className="text-body-sm text-on-surface-variant">{CATEGORY_LABEL[selectedProduct.category]}</p>
-                        <div className="mt-1 flex items-center gap-2">
-                          <Price value={selectedProduct.price} className="text-label-lg text-secondary" />
-                          <AvailabilityBadge available={selectedProduct.isAvailable} />
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <span className="text-label-lg">Jumlah</span>
-                      <Controller
-                        control={control}
-                        name="quantity"
-                        render={({ field }) => (
-                          <QuantityStepper id="quantity" value={Number(field.value) || 1} onChange={field.onChange} min={1} max={99} label={selectedProduct.name} />
-                        )}
-                      />
-                    </div>
+                {(errors.items?.root?.message ?? errors.items?.message) && (
+                  <p className="text-body-sm text-error" role="alert">
+                    {errors.items?.root?.message ?? errors.items?.message}
+                  </p>
+                )}
+                {!products.isPending && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canAddRow}
+                      onClick={() => itemRows.append({ productId: '', quantity: 1 }, { focusName: `items.${itemRows.fields.length}.productId` })}
+                    >
+                      <Plus aria-hidden="true" />
+                      Tambah produk lain
+                    </Button>
+                    <span className="text-body-sm text-on-surface-variant">
+                      {itemRows.fields.length >= MAX_ORDER_ITEMS
+                        ? `Maksimal ${MAX_ORDER_ITEMS} produk per pesanan.`
+                        : 'Bisa memesan beberapa produk sekaligus.'}
+                    </span>
                   </div>
                 )}
-                {errors.quantity?.message && <p className="text-body-sm text-error">{errors.quantity.message}</p>}
                 <p className="text-body-sm text-on-surface-variant">
                   Tidak menemukan yang cocok?{' '}
                   <Link to="/katalog" className="font-semibold text-secondary underline underline-offset-2">
@@ -470,7 +560,7 @@ export default function Pesan() {
             ) : (
               <p className="flex gap-2 text-body-sm text-on-surface-variant">
                 <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                Ambil di toko: {DUMMY_SETTING.shopAddress}
+                Ambil di toko: {shop?.shopAddress ?? 'alamat toko sedang dimuat...'}
               </p>
             )}
           </Section>
@@ -510,7 +600,7 @@ export default function Pesan() {
         </form>
 
         <aside className="lg:col-span-4" aria-label="Ringkasan pesanan">
-          <Summary values={values} product={selectedProduct} pending={createOrder.isPending} />
+          <Summary values={values} lines={lines} total={total} pending={createOrder.isPending} />
         </aside>
       </div>
 
@@ -522,7 +612,7 @@ export default function Pesan() {
             {isCustom ? (
               <p className="text-label-lg text-secondary">Menunggu estimasi</p>
             ) : (
-              <Price value={(selectedProduct?.price ?? 0) * (Number(values.quantity) || 1)} className="text-title-md text-primary" />
+              <Price value={total} className="text-title-md text-primary" />
             )}
           </div>
           <Button type="submit" form="order-form" variant="secondary" loading={createOrder.isPending} loadingText="Mengirim..." className="flex-1">

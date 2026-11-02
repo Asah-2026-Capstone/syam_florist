@@ -1,14 +1,14 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, ClipboardList, Flower2, Sparkles, Store, Truck, Wallet } from 'lucide-react'
 import { LeafSprig, SprigDivider } from '@/components/shared/botanical'
-import { Eyebrow, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
+import { Eyebrow, WhatsappIcon } from '@/components/shared/misc'
 import { EmptyState, ErrorState } from '@/components/shared/states'
 import { ProductCard, ProductCardSkeleton } from '@/components/product/product-card'
 import { ProductImage } from '@/components/product/product-image'
 import { Button } from '@/components/ui/button'
 import { useProducts } from '@/hooks/queries'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { DUMMY_SETTING } from '@/lib/dummy/settings'
+import { useWaLink } from '@/hooks/use-shop'
 import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
 import { CATEGORY_LABEL } from '@/lib/labels'
 import type { Category } from '@/lib/types'
@@ -45,6 +45,7 @@ const STEPS = [
 const QUICK_QUESTIONS = ['Bunga untuk wisuda', 'Bunga untuk sidang skripsi', 'Hadiah ulang tahun ibu', 'Ucapan grand opening']
 
 function Hero() {
+  const waLink = useWaLink('Halo Syam Florist, saya ingin bertanya tentang buket bunga.')
   return (
     <section className="relative overflow-hidden">
       <LeafSprig className="pointer-events-none absolute -left-10 top-6 hidden h-80 -rotate-12 lg:block" />
@@ -67,7 +68,7 @@ function Hero() {
             </Button>
             <Button asChild size="lg" variant="whatsapp">
               <a
-                href={whatsappLink(DUMMY_SETTING.whatsappAdmin, 'Halo Syam Florist, saya ingin bertanya tentang buket bunga.')}
+                href={waLink}
                 target="_blank"
                 rel="noreferrer"
               >

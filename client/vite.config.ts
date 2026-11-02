@@ -6,9 +6,19 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { '@': path.resolve(__dirname, './src') },
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+      '@shared': path.resolve(__dirname, '../shared'),
+    },
   },
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    // Permintaan /api diteruskan ke backend Express agar cookie sesi berada di origin yang sama
+    proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: true } },
+  },
+  preview: {
+    proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: true } },
+  },
   build: {
     rollupOptions: {
       output: {

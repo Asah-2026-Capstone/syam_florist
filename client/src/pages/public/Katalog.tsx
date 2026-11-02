@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { ChipRow, FilterChip } from '@/components/shared/filter-chip'
-import { PageHeader, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
+import { PageHeader, WhatsappIcon } from '@/components/shared/misc'
 import { EmptyState, ErrorState } from '@/components/shared/states'
 import { ProductCard, ProductCardSkeleton } from '@/components/product/product-card'
 import { Button } from '@/components/ui/button'
@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { useProducts } from '@/hooks/queries'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { DUMMY_SETTING } from '@/lib/dummy/settings'
+import { useWaLink } from '@/hooks/use-shop'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import { CATEGORIES, OCCASIONS, type Category } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -51,6 +51,7 @@ function AvailabilityToggle({ checked, onChange, id }: { checked: boolean; onCha
 export default function Katalog() {
   usePageTitle('Katalog Buket Bunga Depok')
   const [params, setParams] = useSearchParams()
+  const waCustom = useWaLink('Halo Syam Florist, saya ingin memesan rangkaian bunga custom.')
   const category = parseEnum(params.get('kategori'), CATEGORIES)
   const occasion = parseEnum(params.get('acara'), OCCASIONS)
   const onlyAvailable = params.get('tersedia') === '1'
@@ -202,7 +203,7 @@ export default function Katalog() {
                   </Button>
                   <Button asChild variant="whatsapp">
                     <a
-                      href={whatsappLink(DUMMY_SETTING.whatsappAdmin, 'Halo Syam Florist, saya ingin memesan rangkaian bunga custom.')}
+                      href={waCustom}
                       target="_blank"
                       rel="noreferrer"
                     >

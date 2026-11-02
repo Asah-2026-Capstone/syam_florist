@@ -1,11 +1,13 @@
 import * as React from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Clock, MapPin, Menu, ShoppingBag } from 'lucide-react'
-import { Logo, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
+import { Logo, WhatsappIcon } from '@/components/shared/misc'
 import { LeafSprig } from '@/components/shared/botanical'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { DUMMY_SETTING, SHOP_INFO } from '@/lib/dummy/settings'
+import { useShopSetting } from '@/hooks/queries'
+import { useWaLink } from '@/hooks/use-shop'
+import { SHOP_INFO } from '@/lib/shop-info'
 import { cn } from '@/lib/utils'
 
 const NAV = [
@@ -17,11 +19,11 @@ const NAV = [
 
 const MOBILE_NAV = [{ to: '/', label: 'Beranda' }, ...NAV, { to: '/tentang', label: 'Tentang Kami' }, { to: '/kontak', label: 'Kontak & Lokasi' }]
 
-const WA_LINK = whatsappLink(DUMMY_SETTING.whatsappAdmin, 'Halo Syam Florist, saya ingin bertanya tentang buket bunga.')
 
 function Header() {
   const [open, setOpen] = React.useState(false)
   const location = useLocation()
+  const WA_LINK = useWaLink('Halo Syam Florist, saya ingin bertanya tentang buket bunga.')
   React.useEffect(() => setOpen(false), [location.pathname])
 
   return (
@@ -99,6 +101,7 @@ function Header() {
 }
 
 function Footer() {
+  const shop = useShopSetting().data
   return (
     <footer className="relative mt-space-xl overflow-hidden bg-primary text-on-primary">
       <LeafSprig className="pointer-events-none absolute -right-6 -top-4 h-56 text-on-primary/10" />
@@ -132,11 +135,11 @@ function Footer() {
           <h2 className="font-display text-headline-sm text-on-primary">Kunjungi Toko</h2>
           <p className="flex gap-2 text-body-sm text-on-primary/80">
             <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {DUMMY_SETTING.shopAddress}
+            {shop?.shopAddress ?? 'Memuat alamat toko...'}
           </p>
           <p className="flex gap-2 text-body-sm text-on-primary/80">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            {DUMMY_SETTING.openHours}
+            {shop?.openHours ?? 'Memuat jam operasional...'}
           </p>
         </div>
         <div className="flex flex-col gap-1">

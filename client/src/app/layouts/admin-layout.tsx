@@ -1,8 +1,12 @@
 import * as React from 'react'
-import { Link, NavLink, Outlet, useMatches, useNavigate } from 'react-router-dom'
-import { BarChart3, Bell, ExternalLink, LayoutDashboard, LogOut, Package, PlusCircle, ReceiptText } from 'lucide-react'
+import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText } from 'lucide-react'
 import { toast } from 'sonner'
 import { Logo } from '@/components/shared/misc'
+import { ErrorState } from '@/components/shared/states'
+import { ApiError } from '@/lib/api/errors'
+import { UNAUTHORIZED_EVENT } from '@/lib/api/http'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -193,9 +197,49 @@ function TopBar({ title }: { title: string }) {
   )
 }
 
+/** Route guard: seluruh /admin/* (kecuali /admin/login) wajib sesi admin yang valid */
+function useAdminGuard() {
+  const session = useSession()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const queryClient = useQueryClient()
+  const loginPath = `/admin/login?next=${encodeURIComponent(location.pathname + location.search)}`
+
+  React.useEffect(() => {
+    const onUnauthorized = () => {
+      queryClient.removeQueries({ queryKey: ['admin'] })
+      toast.error('Sesi Anda sudah berakhir', { description: 'Silakan masuk kembali.' })
+      navigate(loginPath, { replace: true })
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized)
+  }, [navigate, queryClient, loginPath])
+
+  return { session, loginPath }
+}
+
 export function AdminLayout() {
   const title = usePageHeading()
   usePageTitle(`${title} · Admin`)
+  const { session, loginPath } = useAdminGuard()
+
+  if (session.isPending) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-on-surface-variant" role="status">
+        <Loader2 className="mr-2 size-5 animate-spin" aria-hidden="true" />
+        Memeriksa sesi admin...
+      </div>
+    )
+  }
+  if (session.isError) {
+    if (session.error instanceof ApiError && session.error.code === 'UNAUTHORIZED') return <Navigate to={loginPath} replace />
+    return (
+      <div className="container-page flex min-h-screen items-center justify-center py-10">
+        <ErrorState error={session.error} onRetry={() => session.refetch()} retrying={session.isFetching} title="Panel admin belum bisa dibuka" />
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />

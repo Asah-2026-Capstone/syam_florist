@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
@@ -11,12 +11,15 @@ import { Input } from '@/components/ui/input'
 import { useLogin } from '@/hooks/queries'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { errorMessage } from '@/lib/api/errors'
-import { DEMO_ADMIN } from '@/lib/dummy/settings'
 import { loginSchema, type LoginValues } from '@/lib/validation'
 
 export default function Login() {
   usePageTitle('Masuk Admin')
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // Kembali ke halaman admin yang dituju sebelum diminta login
+  const next = params.get('next')
+  const target = next && next.startsWith('/admin/') && !next.startsWith('/admin/login') ? next : '/admin/dashboard'
   const login = useLogin()
   const [showPassword, setShowPassword] = React.useState(false)
   const form = useForm<LoginValues>({
@@ -30,7 +33,7 @@ export default function Login() {
     login.mutate(values, {
       onSuccess: (session) => {
         toast.success(`Selamat datang, ${session.name}`)
-        navigate('/admin/dashboard', { replace: true })
+        navigate(target, { replace: true })
       },
       onError: () => form.setFocus('password'),
     })
@@ -82,11 +85,6 @@ export default function Login() {
             <LogIn aria-hidden="true" />
             Masuk
           </Button>
-          {import.meta.env.DEV && (
-            <p className="rounded-xl bg-surface-container px-4 py-3 text-body-sm text-on-surface-variant">
-              Akun contoh (hanya mode pengembangan): <strong>{DEMO_ADMIN.email}</strong> / <strong>{DEMO_ADMIN.password}</strong>
-            </p>
-          )}
         </form>
       </CardContent>
     </Card>

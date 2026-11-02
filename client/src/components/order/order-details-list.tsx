@@ -1,6 +1,6 @@
 import type * as React from 'react'
 import { Link } from 'react-router-dom'
-import { formatDate, formatPhone } from '@/lib/format'
+import { formatDate, formatPhone, formatRupiah } from '@/lib/format'
 import { CATEGORY_LABEL, METHOD_LABEL, ORDER_TYPE_LABEL } from '@/lib/labels'
 import type { Order, Product } from '@/lib/types'
 
@@ -17,16 +17,31 @@ export function OrderDetailsList({ order }: { order: Order & { product: Pick<Pro
   return (
     <dl>
       <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
-      <Row label="Produk">
-        {order.product ? (
-          <Link to={`/produk/${order.product.slug}`} className="text-secondary underline underline-offset-2">
-            {order.productNameSnapshot}
-          </Link>
-        ) : (
-          order.productNameSnapshot
-        )}
-        {order.type === 'PRODUK' && ` × ${order.quantity}`}
-      </Row>
+      {order.items.length > 1 ? (
+        <Row label="Produk">
+          <ul className="flex flex-col gap-1.5">
+            {order.items.map((item) => (
+              <li key={item.id} className="flex justify-between gap-3">
+                <span>
+                  {item.productNameSnapshot} × {item.quantity}
+                </span>
+                <span className="shrink-0 tabular-nums">{formatRupiah(item.unitPrice * item.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+        </Row>
+      ) : (
+        <Row label="Produk">
+          {order.product ? (
+            <Link to={`/produk/${order.product.slug}`} className="text-secondary underline underline-offset-2">
+              {order.productNameSnapshot}
+            </Link>
+          ) : (
+            order.productNameSnapshot
+          )}
+          {order.type === 'PRODUK' && ` × ${order.quantity}`}
+        </Row>
+      )}
       {order.type === 'CUSTOM' && (
         <>
           {order.customBaseCategory && <Row label="Kategori dasar">{CATEGORY_LABEL[order.customBaseCategory]}</Row>}

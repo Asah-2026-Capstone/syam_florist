@@ -17,8 +17,8 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "@shared/*": ["../shared/*"] },
     "types": ["vite/client"]
   },
-  "include": ["src"]
+  "include": ["src", "../shared"]
 }

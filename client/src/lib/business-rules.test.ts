@@ -140,6 +140,7 @@ function order(partial: Partial<Order>): Order {
     adminNote: null,
     createdAt: '2026-11-01T03:00:00Z',
     updatedAt: '2026-11-01T03:00:00Z',
+    items: [],
     ...partial,
   }
 }
@@ -168,6 +169,23 @@ describe('laporan pendapatan', () => {
     expect(r.series.map((s) => s.key)).toEqual(['2026-08', '2026-09', '2026-10', '2026-11'])
     expect(r.series[2].revenue).toBe(999000)
   })
+  it('pesanan multi-produk: terlaris per produk, pembayaran dibagi sesuai subtotal', () => {
+    const multi = order({
+      paymentStatus: 'LUNAS',
+      amountPaid: 400000,
+      totalPrice: 400000,
+      items: [
+        { id: 'i1', productId: 'p2', productNameSnapshot: 'Buket Lili', quantity: 2, unitPrice: 150000 },
+        { id: 'i2', productId: 'p3', productNameSnapshot: 'Buket Tulip', quantity: 1, unitPrice: 100000 },
+      ],
+    })
+    const r = computeReport([multi], '2026-11-01', '2026-11-01')
+    expect(r.bestSellers).toEqual([
+      { name: 'Buket Lili', quantity: 2, revenue: 300000 },
+      { name: 'Buket Tulip', quantity: 1, revenue: 100000 },
+    ])
+    expect(buildReportCsv([multi], '2026-11-01', '2026-11-01')).toContain('Buket Lili × 2; Buket Tulip × 1')
+  })
   it('CSV berisi kolom PRD dan meng-escape koma/kutip', () => {
     const csv = buildReportCsv(orders, '2026-11-01', '2026-11-01')
     const [header, first] = csv.split('\n')
@@ -180,8 +198,7 @@ describe('validasi form', () => {
   const schema = makeOrderSchema(NOW)
   const valid = {
     type: 'PRODUK',
-    productId: 'p1',
-    quantity: 1,
+    items: [{ productId: 'p1', quantity: 1 }],
     customerName: 'Nadia Putri',
     customerPhone: '0812-3456-7890',
     pickupDate: '2026-11-02',
@@ -192,6 +209,17 @@ describe('validasi form', () => {
   }
   it('pesanan valid lolos', () => {
     expect(schema.safeParse(valid).success).toBe(true)
+    expect(schema.safeParse({ ...valid, items: [{ productId: 'p1', quantity: 2 }, { productId: 'p2', quantity: 1 }] }).success).toBe(true)
+  })
+  it('multi-produk: wajib pilih produk, tanpa duplikat, maksimal 10', () => {
+    expect(schema.safeParse({ ...valid, items: [] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, items: [{ productId: '', quantity: 1 }] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, items: [{ productId: 'p1', quantity: 1 }, { productId: 'p1', quantity: 1 }] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, items: Array.from({ length: 11 }, (_, i) => ({ productId: `p${i}`, quantity: 1 })) }).success).toBe(false)
+    // Pesanan custom tidak memeriksa baris produk
+    expect(
+      schema.safeParse({ ...valid, type: 'CUSTOM', items: [{ productId: '', quantity: 1 }], customBaseCategory: 'BUKET_MAWAR', customFlowerType: 'Mawar', customColor: 'Merah', pickupDate: '2026-11-03' }).success,
+    ).toBe(true)
   })
   it('menolak tanggal hari ini, custom H+1, dan >60 hari', () => {
     expect(schema.safeParse({ ...valid, pickupDate: '2026-11-01' }).success).toBe(false)

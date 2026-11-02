@@ -17,9 +17,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { useAdminProducts, useCreateManualTransaction } from '@/hooks/queries'
+import { useAdminProducts, useCreateManualTransaction, useShopSetting } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api/errors'
-import { DUMMY_SETTING } from '@/lib/dummy/settings'
+import { applyServerErrors } from '@/lib/form-errors'
 import { formatRupiah } from '@/lib/format'
 import { dpAmount } from '@/lib/order-rules'
 import { manualTransactionSchema, type ManualTransactionValues } from '@/lib/validation'
@@ -41,6 +41,7 @@ const DEFAULTS: ManualTransactionValues = {
 export default function TransaksiBaru() {
   const navigate = useNavigate()
   const products = useAdminProducts()
+  const dpPercent = useShopSetting().data?.dpPercent ?? 50
   const create = useCreateManualTransaction()
   const [source, setSource] = React.useState<'KATALOG' | 'LAIN'>('KATALOG')
   const [submitted, setSubmitted] = React.useState(false)
@@ -58,8 +59,8 @@ export default function TransaksiBaru() {
 
   // Isi DP 50% otomatis saat status DP dipilih
   React.useEffect(() => {
-    if (values.paymentStatus === 'DP' && !form.getValues('amountPaid')) setValue('amountPaid', dpAmount(total, DUMMY_SETTING.dpPercent))
-  }, [values.paymentStatus, total, setValue, form])
+    if (values.paymentStatus === 'DP' && !form.getValues('amountPaid')) setValue('amountPaid', dpAmount(total, dpPercent))
+  }, [values.paymentStatus, total, setValue, form, dpPercent])
 
   const switchSource = (next: 'KATALOG' | 'LAIN') => {
     setSource(next)
@@ -70,9 +71,9 @@ export default function TransaksiBaru() {
   const onSubmit = (data: ManualTransactionValues) => {
     const payload = { ...data, amountPaid: data.paymentStatus === 'DP' ? data.amountPaid : undefined }
     create.mutate(payload, {
-      onSuccess: ({ id, code }) => {
+      onSuccess: ({ id, code, whatsappSent }) => {
         toast.success('Transaksi tersimpan', {
-          description: `${code} · ${formatRupiah(total)}${data.sendSummary ? ' · Ringkasan dikirim ke WhatsApp' : ''}`,
+          description: `${code} · ${formatRupiah(total)}${data.sendSummary && whatsappSent ? ' · Ringkasan dikirim ke WhatsApp' : ''}`,
           action: { label: 'Lihat', onClick: () => navigate(`/admin/pesanan/${id}`) },
         })
         setSubmitted(false)
@@ -84,7 +85,10 @@ export default function TransaksiBaru() {
           navigate(`/admin/pesanan/${id}`)
         }
       },
-      onError: (e) => toast.error('Transaksi gagal disimpan', { description: errorMessage(e) }),
+      onError: (e) => {
+        applyServerErrors(e, form.setError, ['productId', 'customProductName', 'quantity', 'unitPrice', 'amountPaid', 'customerName', 'customerPhone', 'notes'])
+        toast.error('Transaksi gagal disimpan', { description: errorMessage(e) })
+      },
     })
   }
 

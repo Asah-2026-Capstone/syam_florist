@@ -1,15 +1,24 @@
-// Data dummy produk (PRD Bab 9). Enam produk pertama persis dari PRD; sisanya pelengkap katalog.
-import { unsplash } from '../images'
-import type { Product } from '../types'
+// Data produk dummy (PRD Bab 9). Enam produk pertama persis dari PRD; lima sisanya pelengkap katalog.
+import type { Category, Occasion } from '@prisma/client'
 
-const created = '2026-05-02T09:00:00+07:00'
+const unsplash = (id: string) => `https://images.unsplash.com/photo-${id}`
 
-function product(p: Omit<Product, 'createdAt' | 'updatedAt'>): Product {
-  return { ...p, createdAt: new Date(created).toISOString(), updatedAt: new Date(created).toISOString() }
+export interface SeedProduct {
+  id: string
+  name: string
+  slug: string
+  category: Category
+  occasions: Occasion[]
+  price: number
+  description: string
+  imageUrls: string[]
+  isAvailable: boolean
+  isPublished: boolean
+  soldCount: number
 }
 
-export const DUMMY_PRODUCTS: Product[] = [
-  product({
+export const SEED_PRODUCTS: SeedProduct[] = [
+  {
     id: 'prd_mawar_merah_wisuda',
     name: 'Buket Mawar Merah Wisuda Elegan',
     slug: 'buket-mawar-merah-wisuda-elegan',
@@ -26,8 +35,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 48,
-  }),
-  product({
+  },
+  {
     id: 'prd_casablanca_sidang',
     name: 'Buket Casablanca Putih Sidang',
     slug: 'buket-casablanca-putih-sidang',
@@ -40,8 +49,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 31,
-  }),
-  product({
+  },
+  {
     id: 'prd_buket_uang_nikah',
     name: 'Buket Uang Pernikahan 50 Lembar',
     slug: 'buket-uang-pernikahan-50-lembar',
@@ -54,8 +63,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: false,
     isPublished: true,
     soldCount: 12,
-  }),
-  product({
+  },
+  {
     id: 'prd_papan_grand_opening',
     name: 'Karangan Bunga Papan Grand Opening Ucapan Selamat',
     slug: 'karangan-bunga-papan-grand-opening-ucapan-selamat',
@@ -68,8 +77,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 22,
-  }),
-  product({
+  },
+  {
     id: 'prd_standing_duka',
     name: 'Standing Flower Lili dan Mawar Duka Cita',
     slug: 'standing-flower-lili-dan-mawar-duka-cita',
@@ -82,8 +91,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 9,
-  }),
-  product({
+  },
+  {
     id: 'prd_dekor_akad_dusty',
     name: 'Dekorasi Meja Akad Dusty Rose',
     slug: 'dekorasi-meja-akad-dusty-rose',
@@ -100,8 +109,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 6,
-  }),
-  product({
+  },
+  {
     id: 'prd_lili_campur',
     name: 'Buket Lili Campur',
     slug: 'buket-lili-campur',
@@ -114,8 +123,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 27,
-  }),
-  product({
+  },
+  {
     id: 'prd_mawar_pink_ultah',
     name: 'Buket Mawar Pink Ulang Tahun',
     slug: 'buket-mawar-pink-ulang-tahun',
@@ -128,8 +137,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 35,
-  }),
-  product({
+  },
+  {
     id: 'prd_pastel_sidang',
     name: 'Buket Pastel Sidang Mungil',
     slug: 'buket-pastel-sidang-mungil',
@@ -142,8 +151,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 41,
-  }),
-  product({
+  },
+  {
     id: 'prd_garden_rose',
     name: 'Buket Garden Rose Premium',
     slug: 'buket-garden-rose-premium',
@@ -156,8 +165,8 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: true,
     soldCount: 14,
-  }),
-  product({
+  },
+  {
     id: 'prd_mawar_oranye',
     name: 'Buket Mawar Oranye Sidang Ceria',
     slug: 'buket-mawar-oranye-sidang-ceria',
@@ -170,5 +179,5 @@ export const DUMMY_PRODUCTS: Product[] = [
     isAvailable: true,
     isPublished: false,
     soldCount: 5,
-  }),
+  },
 ]

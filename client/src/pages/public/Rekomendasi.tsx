@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useAiRecommendation, useProducts } from '@/hooks/queries'
 import { usePageTitle } from '@/hooks/use-page-title'
 import { ApiError, errorMessage } from '@/lib/api/errors'
-import { OCCASION_KEYWORDS } from '@/lib/dummy/ai'
+import { OCCASION_KEYWORDS } from '@shared/occasion-keywords'
 import type { AiFlowerRecommendation, AiRecommendationResult } from '@/lib/types'
 import { aiQuestionSchema, type AiQuestionValues } from '@/lib/validation'
 

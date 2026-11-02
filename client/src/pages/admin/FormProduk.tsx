@@ -20,6 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { useAdminProduct, useProductMutations } from '@/hooks/queries'
 import { ApiError, errorMessage } from '@/lib/api/errors'
+import { applyServerErrors } from '@/lib/form-errors'
 import { imageUrl } from '@/lib/images'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import { CATEGORIES, OCCASIONS, type Product } from '@/lib/types'
@@ -56,7 +57,10 @@ function ProductForm({ product }: { product?: Product & { orderCount: number } }
   const values = watch()
 
   const onSubmit = (data: ProductFormValues) => {
-    const onError = (e: unknown) => toast.error('Produk gagal disimpan', { description: errorMessage(e) })
+    const onError = (e: unknown) => {
+      applyServerErrors(e, form.setError, ['name', 'category', 'occasions', 'price', 'description', 'newImages'])
+      toast.error('Produk gagal disimpan', { description: errorMessage(e) })
+    }
     if (editing) {
       update.mutate(
         { id: product.id, values: data },

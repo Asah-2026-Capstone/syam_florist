@@ -3,7 +3,7 @@ import { HandHeart, Leaf, MapPin, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/misc'
 import { Button } from '@/components/ui/button'
 import { usePageTitle } from '@/hooks/use-page-title'
-import { SHOP_INFO } from '@/lib/dummy/settings'
+import { SHOP_INFO } from '@/lib/shop-info'
 import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
 
 const VALUES = [

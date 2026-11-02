@@ -5,6 +5,7 @@ import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from
 import { formatDate } from './format'
 import { isValidWhatsapp } from './phone'
 import { ORDER_CODE_PATTERN } from './order-code'
+import { MAX_ORDER_ITEMS } from './order-rules'
 
 export const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -46,12 +47,18 @@ export function makeOrderSchema(now: Date = new Date()) {
   return z
     .object({
       type: z.enum(['PRODUK', 'CUSTOM']),
-      productId: z.string().optional(),
-      quantity: z.coerce
-        .number({ invalid_type_error: 'Jumlah harus berupa angka.' })
-        .int('Jumlah harus bilangan bulat.')
-        .min(1, 'Jumlah minimal 1.')
-        .max(99, 'Jumlah maksimal 99 per pesanan.'),
+      items: z
+        .array(
+          z.object({
+            productId: z.string(),
+            quantity: z.coerce
+              .number({ invalid_type_error: 'Jumlah harus berupa angka.' })
+              .int('Jumlah harus bilangan bulat.')
+              .min(1, 'Jumlah minimal 1.')
+              .max(99, 'Jumlah maksimal 99 per produk.'),
+          }),
+        )
+        .max(MAX_ORDER_ITEMS, `Maksimal ${MAX_ORDER_ITEMS} produk berbeda dalam satu pesanan.`),
       customBaseCategory: z.enum(CATEGORIES).optional(),
       customFlowerType: z.string().trim().max(100, 'Maksimal 100 karakter.').optional(),
       customColor: z.string().trim().max(100, 'Maksimal 100 karakter.').optional(),
@@ -72,8 +79,19 @@ export function makeOrderSchema(now: Date = new Date()) {
       referenceFiles: imageFiles(MAX_REFERENCE_FILES),
     })
     .superRefine((data, ctx) => {
-      if (data.type === 'PRODUK' && !data.productId) {
-        ctx.addIssue({ code: 'custom', path: ['productId'], message: 'Pilih produk yang ingin dipesan.' })
+      if (data.type === 'PRODUK') {
+        if (data.items.length === 0) {
+          ctx.addIssue({ code: 'custom', path: ['items'], message: 'Pilih produk yang ingin dipesan.' })
+        }
+        const seen = new Set<string>()
+        data.items.forEach((item, i) => {
+          if (!item.productId) {
+            ctx.addIssue({ code: 'custom', path: ['items', i, 'productId'], message: 'Pilih produk yang ingin dipesan.' })
+          } else if (seen.has(item.productId)) {
+            ctx.addIssue({ code: 'custom', path: ['items', i, 'productId'], message: 'Produk ini sudah dipilih. Atur jumlahnya saja.' })
+          }
+          seen.add(item.productId)
+        })
       }
       if (data.type === 'CUSTOM') {
         if (!data.customBaseCategory) {
