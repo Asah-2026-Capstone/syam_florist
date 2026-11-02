@@ -1,0 +1,50 @@
+import type * as React from 'react'
+import { Link } from 'react-router-dom'
+import { formatDate, formatPhone } from '@/lib/format'
+import { CATEGORY_LABEL, METHOD_LABEL, ORDER_TYPE_LABEL } from '@/lib/labels'
+import type { Order, Product } from '@/lib/types'
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 border-b border-outline-variant py-3 last:border-0">
+      <dt className="text-body-sm text-on-surface-variant">{label}</dt>
+      <dd className="break-words text-body-sm font-semibold text-on-surface">{children}</dd>
+    </div>
+  )
+}
+
+export function OrderDetailsList({ order }: { order: Order & { product: Pick<Product, 'slug'> | null } }) {
+  return (
+    <dl>
+      <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
+      <Row label="Produk">
+        {order.product ? (
+          <Link to={`/produk/${order.product.slug}`} className="text-secondary underline underline-offset-2">
+            {order.productNameSnapshot}
+          </Link>
+        ) : (
+          order.productNameSnapshot
+        )}
+        {order.type === 'PRODUK' && ` × ${order.quantity}`}
+      </Row>
+      {order.type === 'CUSTOM' && (
+        <>
+          {order.customBaseCategory && <Row label="Kategori dasar">{CATEGORY_LABEL[order.customBaseCategory]}</Row>}
+          {order.customFlowerType && <Row label="Jenis bunga">{order.customFlowerType}</Row>}
+          {order.customColor && <Row label="Warna">{order.customColor}</Row>}
+          {order.customShape && <Row label="Bentuk">{order.customShape}</Row>}
+          {order.customNotes && <Row label="Catatan desain">{order.customNotes}</Row>}
+        </>
+      )}
+      <Row label="Nama">{order.customerName}</Row>
+      <Row label="WhatsApp">{formatPhone(order.customerPhone)}</Row>
+      <Row label={order.method === 'DIANTAR' ? 'Jadwal kirim' : 'Jadwal ambil'}>
+        {formatDate(order.pickupDate)}, {order.pickupTime} WIB
+      </Row>
+      <Row label="Penerimaan">{METHOD_LABEL[order.method]}</Row>
+      {order.deliveryAddress && <Row label="Alamat">{order.deliveryAddress}</Row>}
+      {order.cardMessage && <Row label="Ucapan kartu">“{order.cardMessage}”</Row>}
+      {order.referenceText && <Row label="Referensi">{order.referenceText}</Row>}
+    </dl>
+  )
+}

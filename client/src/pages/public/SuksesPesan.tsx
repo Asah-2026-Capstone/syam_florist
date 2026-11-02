@@ -1,0 +1,325 @@
+import * as React from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Controller, useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { toast } from 'sonner'
+import { Banknote, CheckCircle2, Clock, FileCheck2, Hourglass, PackageSearch, Upload } from 'lucide-react'
+import { OrderDetailsList } from '@/components/order/order-details-list'
+import { Field } from '@/components/shared/field'
+import { ImageUpload } from '@/components/shared/image-upload'
+import { CopyButton, Price, RupiahInput, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
+import { EmptyState, ErrorState } from '@/components/shared/states'
+import {
+  AwaitingEstimateBadge,
+  AwaitingVerificationBadge,
+  OrderStatusBadge,
+  PaymentStatusBadge,
+} from '@/components/shared/status-badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useOrderSummary, useUploadProof } from '@/hooks/queries'
+import { usePageTitle } from '@/hooks/use-page-title'
+import type { OrderSummary } from '@/lib/api/public'
+import { ApiError, errorMessage } from '@/lib/api/errors'
+import { todayWib } from '@/lib/dates'
+import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
+import { makeProofSchema, type ProofFormValues } from '@/lib/validation'
+
+function SummarySkeleton() {
+  return (
+    <div className="container-page grid gap-6 py-10 lg:grid-cols-12" aria-busy="true" aria-label="Memuat ringkasan pesanan">
+      <div className="flex flex-col gap-4 lg:col-span-7">
+        <Skeleton className="h-36 w-full rounded-2xl" />
+        <Skeleton className="h-72 w-full rounded-2xl" />
+      </div>
+      <div className="flex flex-col gap-4 lg:col-span-5">
+        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-80 w-full rounded-2xl" />
+      </div>
+    </div>
+  )
+}
+
+function ProofForm({ summary }: { summary: OrderSummary }) {
+  const { order } = summary
+  const upload = useUploadProof(order.code)
+  const schema = React.useMemo(() => makeProofSchema(), [])
+  const remaining = order.totalPrice - order.amountPaid
+  const defaultAmount = order.paymentStatus === 'MENUNGGU_PEMBAYARAN' ? summary.dpAmount : remaining
+  const form = useForm<ProofFormValues>({
+    resolver: zodResolver(schema),
+    mode: 'onTouched',
+    defaultValues: { file: null, amount: defaultAmount, transferAt: todayWib() },
+  })
+  const errors = form.formState.errors
+
+  const onSubmit = (values: ProofFormValues) =>
+    upload.mutate(values, {
+      onSuccess: () => {
+        toast.success('Bukti transfer terkirim', { description: 'Admin akan memeriksa dan memperbarui status pembayaran Anda.' })
+        form.reset({ file: null, amount: defaultAmount, transferAt: todayWib() })
+      },
+      onError: (e) => toast.error('Bukti transfer gagal dikirim', { description: errorMessage(e) }),
+    })
+
+  return (
+    <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <span className="text-label-lg" id="proof-label">
+          Foto bukti transfer<span className="text-error" aria-hidden="true">*</span>
+        </span>
+        <Controller
+          control={form.control}
+          name="file"
+          render={({ field }) => (
+            <ImageUpload
+              id="proof-file"
+              files={field.value ? [field.value] : []}
+              onChange={(files) => field.onChange(files[0] ?? null)}
+              max={1}
+              multiple={false}
+              label="Pilih foto bukti transfer"
+              invalid={!!errors.file}
+              describedBy={errors.file ? 'proof-file-error' : undefined}
+            />
+          )}
+        />
+        {errors.file?.message && (
+          <p id="proof-file-error" role="alert" className="text-body-sm text-error">
+            {errors.file.message}
+          </p>
+        )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="proof-amount" label="Nominal ditransfer" required error={errors.amount?.message}>
+          {(p) => (
+            <Controller
+              control={form.control}
+              name="amount"
+              render={({ field }) => <RupiahInput {...p} ref={field.ref} value={field.value} onChange={field.onChange} onBlur={field.onBlur} />}
+            />
+          )}
+        </Field>
+        <Field id="proof-date" label="Tanggal transfer" required error={errors.transferAt?.message}>
+          <Input type="date" max={todayWib()} {...form.register('transferAt')} />
+        </Field>
+      </div>
+      <Button type="submit" variant="secondary" size="lg" loading={upload.isPending} loadingText="Mengunggah bukti...">
+        <Upload aria-hidden="true" />
+        Kirim Bukti Transfer
+      </Button>
+      {upload.isPending && (
+        <p role="status" className="text-center text-body-sm text-on-surface-variant">
+          Mengunggah bukti transfer... jangan tutup halaman ini.
+        </p>
+      )}
+      <p className="text-body-sm text-on-surface-variant">
+        Status pembayaran tidak langsung berubah. Admin akan mencocokkan bukti dengan mutasi rekening terlebih dahulu.
+      </p>
+    </form>
+  )
+}
+
+function PaymentCard({ summary }: { summary: OrderSummary }) {
+  const { order, setting } = summary
+  const remaining = Math.max(0, order.totalPrice - order.amountPaid)
+  const waMessage = `Halo Syam Florist, saya sudah membuat pesanan dengan kode ${order.code} atas nama ${order.customerName}. Mohon dibantu konfirmasinya.`
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Banknote className="size-5 text-secondary" aria-hidden="true" />
+          Instruksi Pembayaran
+        </CardTitle>
+        <CardDescription>Transfer manual ke rekening berikut.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <div className="rounded-xl border border-outline-variant bg-surface-container-low/80 p-4">
+          <p className="text-body-sm text-on-surface-variant">{setting.bankName}</p>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <p className="font-body text-headline-sm font-bold tabular-nums tracking-wider text-primary">{setting.accountNo}</p>
+            <CopyButton text={setting.accountNo} label="Salin nomor rekening" toastText="Nomor rekening disalin" />
+          </div>
+          <p className="text-body-sm">a.n. {setting.accountName}</p>
+        </div>
+
+        {summary.awaitingEstimate ? (
+          <p className="flex gap-2 rounded-xl bg-secondary-fixed/50 p-4 text-body-sm text-on-secondary-container">
+            <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            Kami sedang menghitung harga pesanan custom Anda. Estimasi harga dan nominal DP akan kami kirim lewat WhatsApp,
+            lalu bisa Anda lihat juga di halaman cek status.
+          </p>
+        ) : (
+          <dl className="flex flex-col gap-2">
+            <div className="flex justify-between gap-3">
+              <dt className="text-body-md">Total pesanan</dt>
+              <dd>
+                <Price value={order.totalPrice} className="text-title-md" />
+              </dd>
+            </div>
+            {order.paymentStatus === 'MENUNGGU_PEMBAYARAN' && (
+              <div className="flex justify-between gap-3 rounded-xl bg-secondary-fixed/50 p-3">
+                <dt className="text-body-md font-semibold text-on-secondary-container">DP {setting.dpPercent}%</dt>
+                <dd>
+                  <Price value={summary.dpAmount} className="text-headline-sm text-secondary" />
+                </dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3 text-body-sm text-on-surface-variant">
+              <dt>Sudah dibayar</dt>
+              <dd className="font-bold tabular-nums">{formatRupiah(order.amountPaid)}</dd>
+            </div>
+            <div className="flex justify-between gap-3 text-body-sm text-on-surface-variant">
+              <dt>Sisa pelunasan</dt>
+              <dd className="font-bold tabular-nums">{formatRupiah(remaining)}</dd>
+            </div>
+          </dl>
+        )}
+
+        {order.paymentStatus === 'MENUNGGU_PEMBAYARAN' && !summary.awaitingEstimate && order.orderStatus !== 'DIBATALKAN' && (
+          <p className="flex gap-2 text-body-sm text-on-surface">
+            <Clock className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
+            <span>
+              Mohon transfer DP paling lambat <strong>{formatDateTime(summary.dpDeadline)}</strong> agar jadwal Anda tetap kami simpan.
+            </span>
+          </p>
+        )}
+
+        <Button asChild variant="whatsapp" size="lg">
+          <a href={whatsappLink(setting.whatsappAdmin, waMessage)} target="_blank" rel="noreferrer">
+            <WhatsappIcon className="size-5" />
+            Kirim Kode ke WhatsApp Admin
+          </a>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+export default function SuksesPesan() {
+  const { kode = '' } = useParams()
+  usePageTitle(`Pesanan ${kode}`)
+  const query = useOrderSummary(kode)
+
+  if (query.isPending) return <SummarySkeleton />
+  if (query.isError) {
+    const notFound = query.error instanceof ApiError && query.error.code === 'NOT_FOUND'
+    return (
+      <div className="container-page py-12">
+        {notFound ? (
+          <EmptyState
+            icon={<PackageSearch aria-hidden="true" />}
+            title="Pesanan tidak ditemukan"
+            description={`Kami tidak menemukan pesanan dengan kode ${kode}. Periksa kembali kode Anda atau cek status pesanan dengan nomor WhatsApp.`}
+            action={
+              <>
+                <Button asChild>
+                  <Link to="/cek-pesanan">Cek Status Pesanan</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/katalog">Lihat Katalog</Link>
+                </Button>
+              </>
+            }
+          />
+        ) : (
+          <ErrorState error={query.error} onRetry={() => query.refetch()} retrying={query.isFetching} title="Ringkasan pesanan belum bisa dimuat" />
+        )}
+      </div>
+    )
+  }
+
+  const summary = query.data
+  const { order } = summary
+  const canUpload = order.orderStatus !== 'DIBATALKAN' && order.paymentStatus !== 'LUNAS'
+
+  return (
+    <div className="container-page py-8 md:py-12">
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <section className="relative flex animate-fade-up flex-col gap-4 overflow-hidden rounded-2xl bg-primary p-6 text-on-primary md:p-8" aria-labelledby="sukses-title">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="size-8 text-primary-fixed" aria-hidden="true" />
+              <h1 id="sukses-title" className="font-display text-headline-md text-on-primary">
+                Pesanan Anda sudah kami terima
+              </h1>
+            </div>
+            <p className="text-body-md text-on-primary/85">
+              {summary.awaitingEstimate
+                ? 'Terima kasih! Kami akan segera menghitung harga pesanan custom Anda dan mengabarkannya lewat WhatsApp.'
+                : 'Terima kasih! Silakan transfer DP agar pesanan segera kami proses.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-on-primary/10 p-4">
+              <div className="min-w-0 flex-1">
+                <p className="text-label-md uppercase text-on-primary/75">Kode pesanan</p>
+                <p className="break-all font-body text-headline-sm font-bold tracking-wide text-on-primary sm:text-headline-md">{order.code}</p>
+              </div>
+              <CopyButton text={order.code} label="Salin kode pesanan" toastText="Kode pesanan disalin" />
+            </div>
+            <p className="text-body-sm text-on-primary/75">Simpan kode ini untuk mengecek status pesanan.</p>
+          </section>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Ringkasan Pesanan</CardTitle>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <PaymentStatusBadge status={order.paymentStatus} />
+                <OrderStatusBadge status={order.orderStatus} />
+                {summary.awaitingEstimate && <AwaitingEstimateBadge />}
+                {summary.awaitingVerification && <AwaitingVerificationBadge />}
+              </div>
+            </CardHeader>
+            <CardContent>
+              <OrderDetailsList order={order} />
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-6 lg:col-span-5">
+          <PaymentCard summary={summary} />
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileCheck2 className="size-5 text-secondary" aria-hidden="true" />
+                Unggah Bukti Transfer
+              </CardTitle>
+              <CardDescription>Opsional, tetapi membantu kami memproses pesanan lebih cepat.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {summary.proofs.length > 0 && (
+                <ul className="flex flex-col gap-2" aria-label="Bukti transfer yang sudah dikirim">
+                  {summary.proofs.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low/80 px-4 py-3 text-body-sm">
+                      <span className="flex items-center gap-2">
+                        <CheckCircle2 className="size-4 text-available" aria-hidden="true" />
+                        {formatRupiah(p.amount)}
+                      </span>
+                      <span className="text-on-surface-variant">Transfer {formatDate(p.transferAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canUpload ? (
+                <ProofForm key={summary.proofs.length} summary={summary} />
+              ) : (
+                <p className="text-body-sm text-on-surface-variant">
+                  {order.orderStatus === 'DIBATALKAN'
+                    ? 'Pesanan ini sudah dibatalkan sehingga bukti transfer tidak perlu dikirim.'
+                    : 'Pembayaran pesanan ini sudah lunas. Terima kasih!'}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Button asChild variant="outline" size="lg">
+            <Link to={`/cek-pesanan?kode=${order.code}`}>Cek Status Pesanan</Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

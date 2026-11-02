@@ -1,0 +1,115 @@
+import { Link } from 'react-router-dom'
+import { HandHeart, Leaf, MapPin, Sparkles } from 'lucide-react'
+import { PageHeader } from '@/components/shared/misc'
+import { Button } from '@/components/ui/button'
+import { usePageTitle } from '@/hooks/use-page-title'
+import { SHOP_INFO } from '@/lib/dummy/settings'
+import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
+
+const VALUES = [
+  {
+    icon: Leaf,
+    title: 'Segar setiap hari',
+    text: 'Bunga kami pilih langsung setiap pagi dan dirangkai mendekati jadwal pengambilan agar tetap segar saat diterima.',
+  },
+  {
+    icon: HandHeart,
+    title: 'Dirangkai dengan hati',
+    text: 'Setiap buket dikerjakan tangan, dari memilih tangkai sampai mengikat pita, sesuai cerita dan momen Anda.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Jujur dan jelas',
+    text: 'Harga, stok, dan status pesanan bisa Anda lihat sendiri kapan saja, tanpa perlu menunggu balasan chat.',
+  },
+]
+
+const STORY_IMAGE = unsplash('1487530811176-3780de880c2d')
+
+export default function Tentang() {
+  usePageTitle('Tentang Kami')
+  return (
+    <div className="container-page py-8 md:py-12">
+      <PageHeader
+        eyebrow="Tentang Kami"
+        title={
+          <>
+            Toko bunga kecil di <em className="font-medium text-secondary">Depok</em>
+          </>
+        }
+      />
+
+      <section className="mt-8 grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
+        <div className="flex flex-col gap-4 text-body-lg text-on-surface-variant">
+          <p>
+            Syam Florist berawal dari meja kecil di rumah, merangkai buket untuk teman-teman yang sidang dan wisuda di
+            kampus sekitar Depok. Dari mulut ke mulut, pesanan terus bertambah hingga kami membuka toko sendiri.
+          </p>
+          <p>
+            Kini kami melayani buket wisuda dan sidang, hadiah ulang tahun, karangan bunga papan, standing flower, sampai
+            dekorasi akad. Musim sidang dan wisuda selalu jadi masa tersibuk kami, karena itulah kami membuat website ini:
+            agar Anda bisa melihat katalog dan memesan kapan saja tanpa menunggu balasan chat.
+          </p>
+          <p className="font-display text-headline-sm italic text-primary">
+            “Setiap buket membawa cerita. Tugas kami memastikan ceritanya tersampaikan dengan indah.”
+          </p>
+        </div>
+        <div className="overflow-hidden rounded-[1.75rem] border border-outline-variant bg-surface-container-lowest p-2 shadow-card">
+          <img
+            src={imageUrl(STORY_IMAGE, 720)}
+            srcSet={imageSrcSet(STORY_IMAGE)}
+            sizes="(min-width: 1024px) 45vw, 92vw"
+            alt="Buket bunga campuran mawar dan bunga musiman yang baru dirangkai"
+            className="aspect-[4/5] w-full rounded-[1.4rem] object-cover sm:aspect-[4/3] lg:aspect-[4/5]"
+            loading="lazy"
+          />
+        </div>
+      </section>
+
+      <section className="mt-space-xl" aria-labelledby="nilai-title">
+        <h2 id="nilai-title" className="font-display text-headline-md">
+          Yang kami pegang
+        </h2>
+        <ul className="mt-5 grid gap-4 md:grid-cols-3">
+          {VALUES.map(({ icon: Icon, title, text }, i) => (
+            <li
+              key={title}
+              className="flex animate-fade-up flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-6 shadow-sm"
+              style={{ animationDelay: `${i * 80}ms` }}
+            >
+              <span className="flex size-11 items-center justify-center rounded-xl bg-secondary-fixed text-secondary">
+                <Icon className="size-5" aria-hidden="true" />
+              </span>
+              <h3 className="font-display text-headline-sm">{title}</h3>
+              <p className="text-body-md text-on-surface-variant">{text}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="mt-space-xl rounded-[1.75rem] bg-surface-container-low/80 p-6 md:p-10" aria-labelledby="area-title">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div>
+            <h2 id="area-title" className="flex items-center gap-2 font-display text-headline-md">
+              <MapPin className="size-6 text-secondary" aria-hidden="true" />
+              Area layanan Depok
+            </h2>
+            <p className="mt-2 max-w-xl text-body-md text-on-surface-variant">
+              Pesanan bisa diambil di toko atau kami antar. Untuk luar daftar ini, silakan tanyakan lewat WhatsApp.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link to="/kontak">Lihat Lokasi Toko</Link>
+          </Button>
+        </div>
+        <ul className="mt-6 flex flex-wrap gap-2">
+          {SHOP_INFO.serviceAreas.map((area) => (
+            <li key={area} className="rounded-full border border-outline-variant bg-surface-container-lowest px-4 py-2 text-label-lg">
+              {area}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}

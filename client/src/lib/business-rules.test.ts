@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest'
+import { TIME_SLOTS, addDays, pickupDateBounds, todayWib } from './dates'
+import { formatPhone, formatRupiah } from './format'
+import { ORDER_CODE_PATTERN, generateOrderCode } from './order-code'
+import { checkOrderTransition, checkPaymentTransition, countsAsRevenue, dpAmount, hasPendingProof } from './order-rules'
+import { isValidWhatsapp, normalizeWhatsapp } from './phone'
+import { buildReportCsv, computeReport } from './reports'
+import type { Order } from './types'
+import { checkOrderSchema, makeOrderSchema, manualTransactionSchema, productFormSchema, reportRangeSchema } from './validation'
+
+// 1 Nov 2026, 23.30 WIB (= 16.30 UTC) untuk menguji pergantian hari WIB
+const NOW = new Date('2026-11-01T16:30:00Z')
+
+describe('tanggal & slot jam', () => {
+  it('memakai zona WIB', () => {
+    expect(todayWib(new Date('2026-11-01T17:30:00Z'))).toBe('2026-11-02')
+    expect(todayWib(NOW)).toBe('2026-11-01')
+  })
+  it('H+1 produk, H+2 custom, maksimal 60 hari', () => {
+    expect(pickupDateBounds('PRODUK', NOW)).toEqual({ min: '2026-11-02', max: '2026-12-31' })
+    expect(pickupDateBounds('CUSTOM', NOW).min).toBe('2026-11-03')
+  })
+  it('slot 08.00–20.00 setiap 30 menit', () => {
+    expect(TIME_SLOTS[0]).toBe('08.00')
+    expect(TIME_SLOTS.at(-1)).toBe('20.00')
+    expect(TIME_SLOTS).toHaveLength(25)
+    expect(TIME_SLOTS).toContain('10.30')
+  })
+})
+
+describe('nomor WhatsApp', () => {
+  it('menerima 08/62 dengan 10–14 digit', () => {
+    expect(isValidWhatsapp('0812-3456-7890')).toBe(true)
+    expect(isValidWhatsapp('6281234567890')).toBe(true)
+    expect(isValidWhatsapp('+62 812 3456 7890')).toBe(true)
+    expect(isValidWhatsapp('081234567')).toBe(false)
+    expect(isValidWhatsapp('0812345678901234')).toBe(false)
+    expect(isValidWhatsapp('0712345678')).toBe(false)
+  })
+  it('menormalkan ke 62xxx', () => {
+    expect(normalizeWhatsapp('0812-3456-7890')).toBe('6281234567890')
+    expect(normalizeWhatsapp('6281234567890')).toBe('6281234567890')
+    expect(formatPhone('6281234567890')).toBe('0812 3456 7890')
+  })
+})
+
+describe('kode pesanan', () => {
+  it('format SF-YYMMDD-XXXX tanpa karakter membingungkan', () => {
+    for (let i = 0; i < 200; i++) {
+      const code = generateOrderCode(NOW)
+      expect(code).toMatch(ORDER_CODE_PATTERN)
+      expect(code.startsWith('SF-261101-')).toBe(true)
+      expect(code.slice(-4)).not.toMatch(/[01OIL]/)
+    }
+  })
+  it('contoh kode PRD valid', () => {
+    expect(ORDER_CODE_PATTERN.test('SF-260612-K7P2')).toBe(true)
+    expect(ORDER_CODE_PATTERN.test('SF-260613-M3QA')).toBe(true)
+  })
+})
+
+describe('format', () => {
+  it('Rupiah dengan titik ribuan', () => {
+    expect(formatRupiah(350000)).toBe('Rp 350.000')
+    expect(formatRupiah(1200000)).toBe('Rp 1.200.000')
+  })
+  it('DP 50% dibulatkan ke ribuan', () => {
+    expect(dpAmount(350000, 50)).toBe(175000)
+    expect(dpAmount(225000, 50)).toBe(113000)
+  })
+})
+
+describe('transisi status pembayaran', () => {
+  const base = { orderStatus: 'MENUNGGU_KONFIRMASI' as const, type: 'PRODUK' as const, totalPrice: 350000 }
+  it('maju tanpa alasan', () => {
+    expect(checkPaymentTransition({ ...base, paymentStatus: 'MENUNGGU_PEMBAYARAN' }, 'DP')).toEqual({ allowed: true, needsReason: false })
+    expect(checkPaymentTransition({ ...base, paymentStatus: 'MENUNGGU_PEMBAYARAN' }, 'LUNAS')).toEqual({ allowed: true, needsReason: false })
+    expect(checkPaymentTransition({ ...base, paymentStatus: 'DP' }, 'LUNAS')).toEqual({ allowed: true, needsReason: false })
+  })
+  it('mundur wajib alasan', () => {
+    expect(checkPaymentTransition({ ...base, paymentStatus: 'LUNAS' }, 'DP')).toEqual({ allowed: true, needsReason: true })
+    expect(checkPaymentTransition({ ...base, paymentStatus: 'DP' }, 'MENUNGGU_PEMBAYARAN')).toEqual({ allowed: true, needsReason: true })
+  })
+  it('custom tanpa harga dan pesanan batal ditolak', () => {
+    expect(checkPaymentTransition({ ...base, type: 'CUSTOM', totalPrice: 0, paymentStatus: 'MENUNGGU_PEMBAYARAN' }, 'DP').allowed).toBe(false)
+    expect(checkPaymentTransition({ ...base, orderStatus: 'DIBATALKAN', paymentStatus: 'MENUNGGU_PEMBAYARAN' }, 'DP').allowed).toBe(false)
+  })
+})
+
+describe('transisi status pesanan', () => {
+  it('Selesai butuh Lunas atau pelunasan di tempat', () => {
+    expect(checkOrderTransition({ paymentStatus: 'DP', orderStatus: 'DIPROSES' }, 'SELESAI').allowed).toBe(false)
+    expect(checkOrderTransition({ paymentStatus: 'DP', orderStatus: 'DIPROSES' }, 'SELESAI', { paidOnSite: true }).allowed).toBe(true)
+    expect(checkOrderTransition({ paymentStatus: 'LUNAS', orderStatus: 'DIPROSES' }, 'SELESAI')).toEqual({ allowed: true, needsReason: false })
+  })
+  it('batal dan buka kembali wajib alasan', () => {
+    expect(checkOrderTransition({ paymentStatus: 'DP', orderStatus: 'DIPROSES' }, 'DIBATALKAN')).toEqual({ allowed: true, needsReason: true })
+    expect(checkOrderTransition({ paymentStatus: 'DP', orderStatus: 'DIBATALKAN' }, 'MENUNGGU_KONFIRMASI')).toEqual({ allowed: true, needsReason: true })
+  })
+})
+
+describe('bukti transfer menunggu verifikasi', () => {
+  it('bukti setelah perubahan terakhir dianggap belum diverifikasi', () => {
+    const proofs = [{ createdAt: '2026-11-01T05:00:00Z' }]
+    expect(hasPendingProof(proofs, [])).toBe(true)
+    expect(hasPendingProof(proofs, [{ fromValue: 'MENUNGGU_PEMBAYARAN', toValue: 'DP', createdAt: '2026-11-01T06:00:00Z' }])).toBe(false)
+    expect(hasPendingProof(proofs, [{ fromValue: 'MENUNGGU_KONFIRMASI', toValue: 'DIPROSES', createdAt: '2026-11-01T06:00:00Z' }])).toBe(true)
+  })
+})
+
+function order(partial: Partial<Order>): Order {
+  return {
+    id: Math.random().toString(36),
+    code: 'SF-261101-ABCD',
+    type: 'PRODUK',
+    source: 'ONLINE',
+    productId: 'p1',
+    productNameSnapshot: 'Buket Mawar',
+    quantity: 1,
+    unitPrice: 100000,
+    totalPrice: 100000,
+    amountPaid: 0,
+    customBaseCategory: null,
+    customFlowerType: null,
+    customColor: null,
+    customShape: null,
+    customNotes: null,
+    referenceText: null,
+    referenceImageUrls: [],
+    customerName: 'Nadia, "Putri"',
+    customerPhone: '6281234567890',
+    pickupDate: '2026-11-03',
+    pickupTime: '10.00',
+    method: 'AMBIL_TOKO',
+    deliveryAddress: null,
+    cardMessage: null,
+    paymentMethod: 'TRANSFER',
+    paymentStatus: 'MENUNGGU_PEMBAYARAN',
+    orderStatus: 'MENUNGGU_KONFIRMASI',
+    adminNote: null,
+    createdAt: '2026-11-01T03:00:00Z',
+    updatedAt: '2026-11-01T03:00:00Z',
+    ...partial,
+  }
+}
+
+describe('laporan pendapatan', () => {
+  const orders = [
+    order({ paymentStatus: 'LUNAS', amountPaid: 100000, quantity: 2 }),
+    order({ paymentStatus: 'DP', amountPaid: 50000 }),
+    order({ paymentStatus: 'MENUNGGU_PEMBAYARAN', amountPaid: 0 }),
+    order({ paymentStatus: 'DP', amountPaid: 70000, orderStatus: 'DIBATALKAN' }),
+    order({ source: 'MANUAL', productId: null, productNameSnapshot: 'Buket Lili Campur', paymentStatus: 'LUNAS', amountPaid: 250000 }),
+    order({ paymentStatus: 'LUNAS', amountPaid: 999000, createdAt: '2026-10-15T03:00:00Z' }),
+  ]
+  it('menjumlahkan amountPaid DP/Lunas + manual, mengabaikan Dibatalkan', () => {
+    expect(countsAsRevenue(orders[3])).toBe(false)
+    const r = computeReport(orders, '2026-11-01', '2026-11-01')
+    expect(r.totalRevenue).toBe(400000)
+    expect(r.transactionCount).toBe(3)
+    expect(r.averageValue).toBe(133333)
+    expect(r.series).toHaveLength(1)
+    expect(r.bestSellers[0]).toMatchObject({ name: 'Buket Mawar', quantity: 3 })
+  })
+  it('granularitas bulanan untuk rentang panjang', () => {
+    const r = computeReport(orders, '2026-08-01', '2026-11-30')
+    expect(r.granularity).toBe('month')
+    expect(r.series.map((s) => s.key)).toEqual(['2026-08', '2026-09', '2026-10', '2026-11'])
+    expect(r.series[2].revenue).toBe(999000)
+  })
+  it('CSV berisi kolom PRD dan meng-escape koma/kutip', () => {
+    const csv = buildReportCsv(orders, '2026-11-01', '2026-11-01')
+    const [header, first] = csv.split('\n')
+    expect(header).toBe('Kode Pesanan,Tanggal,Nama Pelanggan,Produk,Jumlah,Total,Dibayar,Status Pembayaran,Status Pesanan,Sumber')
+    expect(first).toContain('"Nadia, ""Putri"""')
+  })
+})
+
+describe('validasi form', () => {
+  const schema = makeOrderSchema(NOW)
+  const valid = {
+    type: 'PRODUK',
+    productId: 'p1',
+    quantity: 1,
+    customerName: 'Nadia Putri',
+    customerPhone: '0812-3456-7890',
+    pickupDate: '2026-11-02',
+    pickupTime: '10.30',
+    method: 'AMBIL_TOKO',
+    cardMessage: 'Selamat wisuda, Sarjana Hebat!',
+    referenceFiles: [],
+  }
+  it('pesanan valid lolos', () => {
+    expect(schema.safeParse(valid).success).toBe(true)
+  })
+  it('menolak tanggal hari ini, custom H+1, dan >60 hari', () => {
+    expect(schema.safeParse({ ...valid, pickupDate: '2026-11-01' }).success).toBe(false)
+    expect(
+      schema.safeParse({ ...valid, type: 'CUSTOM', productId: undefined, customBaseCategory: 'BUKET_MAWAR', customFlowerType: 'Mawar', customColor: 'Merah', pickupDate: '2026-11-02' }).success,
+    ).toBe(false)
+    expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 61) }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 60) }).success).toBe(true)
+  })
+  it('menolak slot di luar jam, nama pendek, ucapan >200, alamat kosong saat diantar', () => {
+    expect(schema.safeParse({ ...valid, pickupTime: '07.30' }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, pickupTime: '10.15' }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, customerName: 'Na' }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, cardMessage: 'a'.repeat(201) }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, method: 'DIANTAR' }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, method: 'DIANTAR', deliveryAddress: 'Jl. Margonda Raya, Depok' }).success).toBe(true)
+  })
+  it('menolak file referensi selain gambar / >5 MB / >3 file', () => {
+    const img = { name: 'a.jpg', type: 'image/jpeg', size: 1000 }
+    expect(schema.safeParse({ ...valid, referenceFiles: [{ ...img, type: 'application/pdf' }] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, referenceFiles: [{ ...img, size: 6 * 1024 * 1024 }] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, referenceFiles: [img, img, img, img] }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, referenceFiles: [img, img, img] }).success).toBe(true)
+  })
+  it('produk: harga ≥ 10.000 kelipatan 1.000, gambar wajib bila dipublikasikan', () => {
+    const p = {
+      name: 'Buket Mawar',
+      category: 'BUKET_MAWAR',
+      occasions: ['WISUDA'],
+      price: 350000,
+      description: 'Dua puluh tangkai mawar merah segar.',
+      imageUrls: ['x'],
+      newImages: [],
+      isAvailable: true,
+      isPublished: true,
+    }
+    expect(productFormSchema.safeParse(p).success).toBe(true)
+    expect(productFormSchema.safeParse({ ...p, price: 9000 }).success).toBe(false)
+    expect(productFormSchema.safeParse({ ...p, price: 350500 }).success).toBe(false)
+    expect(productFormSchema.safeParse({ ...p, imageUrls: [] }).success).toBe(false)
+    expect(productFormSchema.safeParse({ ...p, imageUrls: [], isPublished: false }).success).toBe(true)
+  })
+  it('transaksi manual: jumlah 1–999, harga ≥ 1.000, nama wajib bila DP', () => {
+    const t = { productId: 'p1', quantity: 1, unitPrice: 250000, paymentMethod: 'TUNAI', paymentStatus: 'LUNAS', sendSummary: false }
+    expect(manualTransactionSchema.safeParse(t).success).toBe(true)
+    expect(manualTransactionSchema.safeParse({ ...t, quantity: 1000 }).success).toBe(false)
+    expect(manualTransactionSchema.safeParse({ ...t, unitPrice: 500 }).success).toBe(false)
+    expect(manualTransactionSchema.safeParse({ ...t, paymentStatus: 'DP', amountPaid: 100000 }).success).toBe(false)
+    expect(manualTransactionSchema.safeParse({ ...t, paymentStatus: 'DP', amountPaid: 100000, customerName: 'Bu Rina' }).success).toBe(true)
+  })
+  it('cek pesanan & rentang laporan', () => {
+    expect(checkOrderSchema.safeParse({ code: 'sf-260612-k7p2', phone: '081234567890' }).success).toBe(true)
+    expect(checkOrderSchema.safeParse({ code: 'SF-260612-K7P0', phone: '081234567890' }).success).toBe(false)
+    expect(reportRangeSchema.safeParse({ from: '2025-01-01', to: '2026-01-01' }).success).toBe(true)
+    expect(reportRangeSchema.safeParse({ from: '2025-01-01', to: '2026-01-02' }).success).toBe(false)
+  })
+})

@@ -1,0 +1,213 @@
+import * as React from 'react'
+import { Link, NavLink, Outlet, useMatches, useNavigate } from 'react-router-dom'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, LogOut, Package, PlusCircle, ReceiptText } from 'lucide-react'
+import { toast } from 'sonner'
+import { Logo } from '@/components/shared/misc'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useDashboard, useLogout, useSession } from '@/hooks/queries'
+import { usePageTitle } from '@/hooks/use-page-title'
+import { errorMessage } from '@/lib/api/errors'
+import { cn } from '@/lib/utils'
+
+const NAV = [
+  { to: '/admin/dashboard', label: 'Dashboard', short: 'Dashboard', icon: LayoutDashboard },
+  { to: '/admin/pesanan', label: 'Pesanan', short: 'Pesanan', icon: ReceiptText },
+  { to: '/admin/transaksi/baru', label: 'Transaksi Baru', short: 'Transaksi', icon: PlusCircle },
+  { to: '/admin/produk', label: 'Produk', short: 'Produk', icon: Package },
+  { to: '/admin/laporan', label: 'Laporan', short: 'Laporan', icon: BarChart3 },
+]
+
+export interface RouteHandle {
+  title?: string
+}
+
+function usePageHeading() {
+  const matches = useMatches()
+  const handle = [...matches].reverse().find((m) => (m.handle as RouteHandle | undefined)?.title)?.handle as RouteHandle | undefined
+  return handle?.title ?? 'Admin'
+}
+
+function useSignOut() {
+  const navigate = useNavigate()
+  const logout = useLogout()
+  return {
+    pending: logout.isPending,
+    signOut: () =>
+      logout.mutate(undefined, {
+        onSuccess: () => {
+          toast.success('Anda sudah keluar')
+          navigate('/admin/login')
+        },
+        onError: (e) => toast.error('Gagal keluar', { description: errorMessage(e) }),
+      }),
+  }
+}
+
+function Sidebar() {
+  const { signOut, pending } = useSignOut()
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-outline-variant bg-surface-container px-4 py-5 lg:flex">
+      <Logo to="/admin/dashboard" className="px-2" />
+      <p className="mt-1 px-2 text-label-md uppercase text-on-surface-variant">Panel Admin</p>
+      <nav className="mt-8 flex flex-col gap-1" aria-label="Menu admin">
+        {NAV.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            className={({ isActive }) =>
+              cn(
+                'flex min-h-11 items-center gap-3 rounded-xl px-3 text-label-lg transition-colors duration-150',
+                isActive ? 'bg-primary text-on-primary shadow-card' : 'text-on-surface-variant hover:bg-surface-container-high hover:text-primary',
+              )
+            }
+          >
+            <Icon className="size-5" aria-hidden="true" />
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-1 border-t border-outline-variant pt-4">
+        <Link
+          to="/"
+          target="_blank"
+          className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-label-lg text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-primary"
+        >
+          <ExternalLink className="size-5" aria-hidden="true" />
+          Lihat Website
+        </Link>
+        <button
+          type="button"
+          onClick={signOut}
+          disabled={pending}
+          className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-label-lg text-error transition-colors hover:bg-error-container disabled:opacity-50"
+        >
+          <LogOut className="size-5" aria-hidden="true" />
+          {pending ? 'Memproses...' : 'Keluar'}
+        </button>
+      </div>
+    </aside>
+  )
+}
+
+function BottomNav() {
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur pb-safe lg:hidden"
+      aria-label="Menu admin"
+    >
+      <ul className="grid grid-cols-5">
+        {NAV.map(({ to, short, icon: Icon }) => (
+          <li key={to}>
+            <NavLink
+              to={to}
+              className={({ isActive }) =>
+                cn(
+                  'flex h-16 flex-col items-center justify-center gap-1 text-label-md transition-colors',
+                  isActive ? 'text-secondary' : 'text-on-surface-variant hover:text-primary',
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-secondary-fixed')}>
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  {short}
+                </>
+              )}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+function TopBar({ title }: { title: string }) {
+  const session = useSession()
+  const dashboard = useDashboard()
+  const { signOut, pending } = useSignOut()
+  const newOrders = dashboard.data?.newOrders ?? 0
+  const name = session.data?.name ?? 'Admin'
+  const initials = name
+    .split(' ')
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+
+  return (
+    <header className="sticky top-0 z-20 border-b border-outline-variant bg-background/90 backdrop-blur-md">
+      <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <h1 className="truncate font-display text-headline-sm md:text-headline-md">{title}</h1>
+        <div className="flex items-center gap-1">
+          <Button asChild variant="ghost" size="icon" className="relative">
+            <Link
+              to="/admin/pesanan?orderStatus=MENUNGGU_KONFIRMASI"
+              aria-label={newOrders ? `${newOrders} pesanan baru menunggu konfirmasi` : 'Tidak ada pesanan baru'}
+            >
+              <Bell aria-hidden="true" />
+              {newOrders > 0 && (
+                <span className="absolute right-1.5 top-1.5 flex min-w-5 items-center justify-center rounded-full bg-secondary px-1 text-label-sm tabular-nums text-on-secondary">
+                  {newOrders}
+                </span>
+              )}
+            </Link>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="flex min-h-11 items-center gap-2 rounded-xl px-2 transition-colors hover:bg-surface-container-high"
+                aria-label="Menu akun admin"
+              >
+                <span className="flex size-9 items-center justify-center rounded-full bg-primary text-label-md text-on-primary">{initials}</span>
+                <span className="hidden text-label-lg text-on-surface md:block">{name}</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>{session.data?.email ?? 'Admin'}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/" target="_blank">
+                  <ExternalLink aria-hidden="true" />
+                  Lihat Website
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={signOut} disabled={pending} className="text-error focus:bg-error-container">
+                <LogOut aria-hidden="true" />
+                Keluar
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </header>
+  )
+}
+
+export function AdminLayout() {
+  const title = usePageHeading()
+  usePageTitle(`${title} · Admin`)
+  return (
+    <div className="min-h-screen bg-background">
+      <Sidebar />
+      <div className="lg:pl-60">
+        <TopBar title={title} />
+        <main className="px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-10 lg:pt-6">
+          <React.Suspense fallback={null}>
+            <Outlet />
+          </React.Suspense>
+        </main>
+      </div>
+      <BottomNav />
+    </div>
+  )
+}

@@ -1,0 +1,123 @@
+// Aturan bisnis status pembayaran & status pesanan (PRD Bab 6 D) dan perhitungan pendapatan (Bab 6 G).
+import type { Order, OrderStatus, PaymentStatus } from './types'
+
+const PAYMENT_RANK: Record<PaymentStatus, number> = {
+  MENUNGGU_PEMBAYARAN: 0,
+  DP: 1,
+  LUNAS: 2,
+}
+
+export type TransitionCheck = { allowed: true; needsReason: boolean } | { allowed: false; message: string }
+
+/**
+ * Maju (Menunggu → DP, Menunggu → Lunas, DP → Lunas) boleh langsung.
+ * Mundur hanya boleh dengan catatan wajib.
+ */
+export function checkPaymentTransition(
+  order: Pick<Order, 'paymentStatus' | 'orderStatus' | 'type' | 'totalPrice'>,
+  to: PaymentStatus,
+): TransitionCheck {
+  const from = order.paymentStatus
+  if (from === to) return { allowed: false, message: 'Status pembayaran sudah sama.' }
+  if (order.orderStatus === 'DIBATALKAN') {
+    return { allowed: false, message: 'Pesanan sudah dibatalkan. Buka kembali pesanan terlebih dahulu.' }
+  }
+  if (order.totalPrice <= 0 && to !== 'MENUNGGU_PEMBAYARAN') {
+    return { allowed: false, message: 'Isi harga final pesanan custom terlebih dahulu.' }
+  }
+  const forward = PAYMENT_RANK[to] > PAYMENT_RANK[from]
+  return { allowed: true, needsReason: !forward }
+}
+
+export interface OrderTransitionOptions {
+  /** Admin mencentang konfirmasi pelunasan di tempat */
+  paidOnSite?: boolean
+}
+
+export function checkOrderTransition(
+  order: Pick<Order, 'paymentStatus' | 'orderStatus'>,
+  to: OrderStatus,
+  options: OrderTransitionOptions = {},
+): TransitionCheck {
+  const from = order.orderStatus
+  if (from === to) return { allowed: false, message: 'Status pesanan sudah sama.' }
+
+  // Pesanan Dibatalkan hanya bisa dibuka kembali dengan alasan.
+  if (from === 'DIBATALKAN') return { allowed: true, needsReason: true }
+
+  if (to === 'SELESAI' && order.paymentStatus !== 'LUNAS' && !options.paidOnSite) {
+    return {
+      allowed: false,
+      message: 'Pesanan belum Lunas. Centang konfirmasi pelunasan di tempat untuk menandai Selesai.',
+    }
+  }
+
+  const ORDER_RANK: Record<OrderStatus, number> = {
+    MENUNGGU_KONFIRMASI: 0,
+    DIPROSES: 1,
+    SELESAI: 2,
+    DIBATALKAN: 3,
+  }
+  // Mundur (misalnya Selesai → Diproses) memerlukan alasan; pembatalan juga wajib alasan.
+  const backward = to !== 'DIBATALKAN' && ORDER_RANK[to] < ORDER_RANK[from]
+  return { allowed: true, needsReason: backward || to === 'DIBATALKAN' }
+}
+
+/** Daftar tujuan status pesanan yang ditampilkan sebagai tombol */
+export function nextOrderStatuses(from: OrderStatus): OrderStatus[] {
+  switch (from) {
+    case 'MENUNGGU_KONFIRMASI':
+      return ['DIPROSES', 'SELESAI', 'DIBATALKAN']
+    case 'DIPROSES':
+      return ['SELESAI', 'DIBATALKAN', 'MENUNGGU_KONFIRMASI']
+    case 'SELESAI':
+      return ['DIPROSES']
+    case 'DIBATALKAN':
+      return ['MENUNGGU_KONFIRMASI']
+  }
+}
+
+export function nextPaymentStatuses(from: PaymentStatus): PaymentStatus[] {
+  switch (from) {
+    case 'MENUNGGU_PEMBAYARAN':
+      return ['DP', 'LUNAS']
+    case 'DP':
+      return ['LUNAS', 'MENUNGGU_PEMBAYARAN']
+    case 'LUNAS':
+      return ['DP', 'MENUNGGU_PEMBAYARAN']
+  }
+}
+
+/** Nominal DP (dibulatkan ke ribuan terdekat ke atas) */
+export function dpAmount(total: number, dpPercent: number) {
+  return Math.ceil((total * dpPercent) / 100 / 1000) * 1000
+}
+
+/** Pesanan dihitung sebagai pendapatan bila DP/Lunas dan tidak dibatalkan */
+export function countsAsRevenue(order: Pick<Order, 'paymentStatus' | 'orderStatus'>) {
+  return order.orderStatus !== 'DIBATALKAN' && (order.paymentStatus === 'DP' || order.paymentStatus === 'LUNAS')
+}
+
+/** Label tambahan yang tidak ada di enum: custom tanpa harga, dan bukti menunggu verifikasi */
+export function derivedOrderFlags(
+  order: Pick<Order, 'type' | 'totalPrice' | 'paymentStatus' | 'orderStatus'>,
+  hasPendingProof = false,
+) {
+  return {
+    awaitingEstimate: order.type === 'CUSTOM' && order.totalPrice <= 0 && order.orderStatus !== 'DIBATALKAN',
+    awaitingVerification: hasPendingProof && order.paymentStatus !== 'LUNAS' && order.orderStatus !== 'DIBATALKAN',
+  }
+}
+
+/** Bukti transfer dianggap belum diverifikasi bila diunggah setelah perubahan status pembayaran terakhir */
+export function hasPendingProof(
+  proofs: { createdAt: string }[],
+  logs: { fromValue: string; toValue: string; createdAt: string }[],
+) {
+  if (proofs.length === 0) return false
+  const latestProof = Math.max(...proofs.map((p) => Date.parse(p.createdAt)))
+  const paymentValues = new Set<string>(['MENUNGGU_PEMBAYARAN', 'DP', 'LUNAS'])
+  const paymentLogs = logs.filter((l) => paymentValues.has(l.toValue))
+  const latestChange = paymentLogs.length ? Math.max(...paymentLogs.map((l) => Date.parse(l.createdAt))) : 0
+  return latestProof > latestChange
+}
