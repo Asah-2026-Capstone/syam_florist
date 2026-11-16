@@ -100,7 +100,8 @@ export function computeReport(
 }
 
 function csvCell(value: string | number) {
-  const text = String(value)
+  // Teks yang diawali = + - @ dibaca Excel sebagai rumus; tanda ' membuatnya tetap teks biasa
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value)
   return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

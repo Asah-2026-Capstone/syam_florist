@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Outlet, ScrollRestoration, createBrowserRouter } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
+import { ConnectingIndicator } from '@/components/shared/connecting-indicator'
 import { AdminLayout, type RouteHandle } from './layouts/admin-layout'
 import { AuthLayout } from './layouts/auth-layout'
 import { PublicLayout } from './layouts/public-layout'
@@ -28,6 +29,7 @@ function RootLayout() {
   return (
     <>
       <ScrollRestoration />
+      <ConnectingIndicator />
       <Outlet />
     </>
   )
@@ -71,6 +73,7 @@ export const router = createBrowserRouter([
           { path: 'produk', element: lazyPage(() => import('@/pages/admin/Produk')), handle: handle('Kelola Produk') },
           { path: 'produk/baru', element: lazyPage(() => import('@/pages/admin/FormProduk')), handle: handle('Tambah Produk') },
           { path: 'produk/:id/edit', element: lazyPage(() => import('@/pages/admin/FormProduk')), handle: handle('Ubah Produk') },
+          { path: 'ulasan', element: lazyPage(() => import('@/pages/admin/Ulasan')), handle: handle('Ulasan Pelanggan') },
           { path: 'laporan', element: lazyPage(() => import('@/pages/admin/Laporan')), handle: handle('Laporan Penjualan') },
           { path: '*', element: lazyPage(() => import('@/pages/admin/AdminNotFound')), handle: handle('Halaman Tidak Ditemukan') },
         ],

@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { Banknote, CheckCircle2, Clock, FileCheck2, Hourglass, PackageSearch, Upload } from 'lucide-react'
+import { PROOF_UPLOAD_MINUTES } from '@shared/order-rules'
 import { OrderDetailsList } from '@/components/order/order-details-list'
 import { Field } from '@/components/shared/field'
 import { ImageUpload } from '@/components/shared/image-upload'
@@ -20,7 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useOrderSummary, useUploadProof } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useSeo } from '@/lib/seo'
 import type { OrderSummary } from '@/lib/api/public'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { todayWib } from '@/lib/dates'
@@ -42,6 +43,33 @@ function SummarySkeleton() {
   )
 }
 
+function useCountdown(deadline: string | null, onExpire: () => void) {
+  const [now, setNow] = React.useState(() => Date.now())
+  const end = deadline ? Date.parse(deadline) : null
+  const expired = end !== null && now >= end
+  React.useEffect(() => {
+    if (end === null || expired) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [end, expired])
+  const onExpireRef = React.useRef(onExpire)
+  onExpireRef.current = onExpire
+  React.useEffect(() => {
+    if (expired) onExpireRef.current()
+  }, [expired])
+  if (end === null) return null
+  const left = Math.max(0, Math.ceil((end - now) / 1000))
+  return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`
+}
+
+function confirmMessage(summary: OrderSummary) {
+  const { order } = summary
+  const latest = summary.proofs[summary.proofs.length - 1]
+  return `Halo Syam Florist, saya sudah mengunggah bukti transfer untuk pesanan ${order.code} atas nama ${order.customerName}${
+    latest ? ` sebesar ${formatRupiah(latest.amount)}` : ''
+  }. Mohon dikonfirmasi.`
+}
+
 function ProofForm({ summary }: { summary: OrderSummary }) {
   const { order } = summary
   const upload = useUploadProof(order.code)
@@ -58,7 +86,7 @@ function ProofForm({ summary }: { summary: OrderSummary }) {
   const onSubmit = (values: ProofFormValues) =>
     upload.mutate(values, {
       onSuccess: () => {
-        toast.success('Bukti transfer terkirim', { description: 'Admin akan memeriksa dan memperbarui status pembayaran Anda.' })
+        toast.success('Bukti transfer terkirim', { description: 'Langkah terakhir: kirim konfirmasi ke WhatsApp toko.' })
         form.reset({ file: null, amount: defaultAmount, transferAt: todayWib() })
       },
       onError: (e) => toast.error('Bukti transfer gagal dikirim', { description: errorMessage(e) }),
@@ -122,10 +150,11 @@ function ProofForm({ summary }: { summary: OrderSummary }) {
   )
 }
 
-function PaymentCard({ summary }: { summary: OrderSummary }) {
+function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: () => void }) {
   const { order, setting } = summary
   const remaining = Math.max(0, order.totalPrice - order.amountPaid)
-  const waMessage = `Halo Syam Florist, saya sudah membuat pesanan dengan kode ${order.code} atas nama ${order.customerName}. Mohon dibantu konfirmasinya.`
+  const countdown = useCountdown(summary.proofDeadline, onExpire)
+  const askPrice = `Halo Syam Florist, saya ingin menanyakan harga pesanan custom ${order.code} atas nama ${order.customerName}.`
 
   return (
     <Card>
@@ -179,21 +208,28 @@ function PaymentCard({ summary }: { summary: OrderSummary }) {
           </dl>
         )}
 
-        {order.paymentStatus === 'MENUNGGU_PEMBAYARAN' && !summary.awaitingEstimate && order.orderStatus !== 'DIBATALKAN' && (
-          <p className="flex gap-2 text-body-sm text-on-surface">
-            <Clock className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
-            <span>
-              Mohon transfer DP paling lambat <strong>{formatDateTime(summary.dpDeadline)}</strong> agar jadwal Anda tetap kami simpan.
-            </span>
-          </p>
+        {summary.proofDeadline && countdown && (
+          <div className="flex gap-3 rounded-xl border border-secondary/40 bg-secondary-fixed/40 p-4 text-body-sm text-on-secondary-container" role="timer">
+            <Clock className="mt-0.5 size-5 shrink-0 text-secondary" aria-hidden="true" />
+            <div>
+              <p>
+                Transfer lalu unggah bukti dalam <strong className="tabular-nums text-title-md">{countdown}</strong>
+              </p>
+              <p className="mt-1 text-on-surface-variant">
+                Batas {formatDateTime(summary.proofDeadline)}. Pesanan dibatalkan otomatis bila bukti belum diunggah dalam {PROOF_UPLOAD_MINUTES} menit.
+              </p>
+            </div>
+          </div>
         )}
 
-        <Button asChild variant="whatsapp" size="lg">
-          <a href={whatsappLink(setting.whatsappAdmin, waMessage)} target="_blank" rel="noreferrer">
-            <WhatsappIcon className="size-5" />
-            Kirim Kode ke WhatsApp Admin
-          </a>
-        </Button>
+        {summary.awaitingEstimate && (
+          <Button asChild variant="whatsapp" size="lg">
+            <a href={whatsappLink(setting.whatsappAdmin, askPrice)} target="_blank" rel="noreferrer">
+              <WhatsappIcon className="size-5" />
+              Tanyakan Harga lewat WhatsApp
+            </a>
+          </Button>
+        )}
       </CardContent>
     </Card>
   )
@@ -201,7 +237,7 @@ function PaymentCard({ summary }: { summary: OrderSummary }) {
 
 export default function SuksesPesan() {
   const { kode = '' } = useParams()
-  usePageTitle(`Pesanan ${kode}`)
+  useSeo({ title: `Pesanan ${kode}`, noindex: true })
   const query = useOrderSummary(kode)
 
   if (query.isPending) return <SummarySkeleton />
@@ -250,7 +286,9 @@ export default function SuksesPesan() {
             <p className="text-body-md text-on-primary/85">
               {summary.awaitingEstimate
                 ? 'Terima kasih! Kami akan segera menghitung harga pesanan custom Anda dan mengabarkannya lewat WhatsApp.'
-                : 'Terima kasih! Silakan transfer DP agar pesanan segera kami proses.'}
+                : summary.proofDeadline
+                  ? `Terima kasih! Transfer DP lalu unggah buktinya dalam ${PROOF_UPLOAD_MINUTES} menit, kemudian kirim konfirmasi ke WhatsApp toko.`
+                  : 'Terima kasih! Status pesanan bisa Anda pantau di halaman ini atau di Cek Pesanan.'}
             </p>
             <div className="flex flex-wrap items-center gap-3 rounded-xl bg-on-primary/10 p-4">
               <div className="min-w-0 flex-1">
@@ -279,7 +317,7 @@ export default function SuksesPesan() {
         </div>
 
         <div className="flex flex-col gap-6 lg:col-span-5">
-          <PaymentCard summary={summary} />
+          <PaymentCard summary={summary} onExpire={() => query.refetch()} />
 
           <Card>
             <CardHeader>
@@ -287,7 +325,7 @@ export default function SuksesPesan() {
                 <FileCheck2 className="size-5 text-secondary" aria-hidden="true" />
                 Unggah Bukti Transfer
               </CardTitle>
-              <CardDescription>Opsional, tetapi membantu kami memproses pesanan lebih cepat.</CardDescription>
+              <CardDescription>Setelah bukti terkirim, konfirmasikan lewat WhatsApp agar admin segera memeriksanya.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               {summary.proofs.length > 0 && (
@@ -303,12 +341,26 @@ export default function SuksesPesan() {
                   ))}
                 </ul>
               )}
+              {summary.awaitingVerification && (
+                <div className="flex min-w-0 flex-col gap-3 rounded-xl bg-available/10 p-4">
+                  <p className="text-body-sm text-on-surface">
+                    <strong>Langkah terakhir:</strong> kirim konfirmasi ke WhatsApp toko. Admin akan mencocokkan bukti dengan mutasi rekening
+                    lalu membalas lewat WhatsApp.
+                  </p>
+                  <Button asChild variant="whatsapp" size="lg" className="h-auto min-h-12 whitespace-normal py-3 text-center">
+                    <a href={whatsappLink(summary.setting.whatsappAdmin, confirmMessage(summary))} target="_blank" rel="noreferrer">
+                      <WhatsappIcon className="size-5" />
+                      Konfirmasi ke WhatsApp Toko
+                    </a>
+                  </Button>
+                </div>
+              )}
               {canUpload ? (
                 <ProofForm key={summary.proofs.length} summary={summary} />
               ) : (
                 <p className="text-body-sm text-on-surface-variant">
                   {order.orderStatus === 'DIBATALKAN'
-                    ? 'Pesanan ini sudah dibatalkan sehingga bukti transfer tidak perlu dikirim.'
+                    ? `Pesanan ini sudah dibatalkan, misalnya karena bukti transfer tidak diunggah dalam ${PROOF_UPLOAD_MINUTES} menit. Silakan buat pesanan baru.`
                     : 'Pembayaran pesanan ini sudah lunas. Terima kasih!'}
                 </p>
               )}

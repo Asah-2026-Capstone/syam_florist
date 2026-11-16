@@ -3,7 +3,7 @@ import { Prisma, type Order as DbOrder, type OrderItem as DbOrderItem } from '@p
 import type { AdminOrderRow, OrderStatusResult, OrderSummary } from '@shared/api-types'
 import { statusValueLabel } from '@shared/labels'
 import { generateOrderCode } from '@shared/order-code'
-import { derivedOrderFlags, dpAmount, hasPendingProof } from '@shared/order-rules'
+import { PROOF_UPLOAD_MINUTES, derivedOrderFlags, dpAmount, hasPendingProof, proofUploadDeadline } from '@shared/order-rules'
 import { AppError } from '../lib/errors'
 import { prisma } from '../lib/prisma'
 import { toOrder } from '../lib/serialize'
@@ -23,6 +23,50 @@ export async function withUniqueCode<T>(create: (code: string) => Promise<T>): P
     }
   }
   throw new AppError('INTERNAL_ERROR', 'Kode pesanan gagal dibuat. Silakan coba lagi.')
+}
+
+// Pesanan produk online yang belum disentuh siapa pun: tanpa bukti transfer dan tanpa perubahan status oleh admin.
+// Pesanan custom dikecualikan karena harganya baru ditetapkan admin setelah pesanan masuk.
+const untouchedUnpaid = {
+  source: 'ONLINE',
+  type: 'PRODUK',
+  paymentStatus: 'MENUNGGU_PEMBAYARAN',
+  orderStatus: 'MENUNGGU_KONFIRMASI',
+  paymentProofs: { none: {} },
+  statusLogs: { none: {} },
+} satisfies Prisma.OrderWhereInput
+
+export const EXPIRED_REASON = `Bukti transfer tidak diunggah dalam ${PROOF_UPLOAD_MINUTES} menit.`
+
+/** Batalkan pesanan yang melewati batas unggah bukti transfer. Aman dijalankan berulang dan bersamaan. */
+export async function expireUnpaidOrders(now = new Date()) {
+  const cutoff = new Date(now.getTime() - PROOF_UPLOAD_MINUTES * 60_000)
+  const stale = await prisma.order.findMany({
+    where: { ...untouchedUnpaid, createdAt: { lte: cutoff } },
+    select: { id: true },
+  })
+  for (const { id } of stale) {
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({ where: { id, ...untouchedUnpaid }, data: { orderStatus: 'DIBATALKAN' } })
+      if (count === 0) return
+      await tx.orderStatusLog.create({
+        data: { orderId: id, fromValue: 'MENUNGGU_KONFIRMASI', toValue: 'DIBATALKAN', actor: 'Sistem', reason: EXPIRED_REASON },
+      })
+    })
+  }
+  return stale.length
+}
+
+/** Pesanan ini masih menunggu bukti transfer dengan batas waktu */
+function hasProofTimer(o: Pick<DbOrder, 'source' | 'type' | 'paymentStatus' | 'orderStatus'>, proofCount: number, logCount: number) {
+  return (
+    o.source === 'ONLINE' &&
+    o.type === 'PRODUK' &&
+    o.paymentStatus === 'MENUNGGU_PEMBAYARAN' &&
+    o.orderStatus === 'MENUNGGU_KONFIRMASI' &&
+    proofCount === 0 &&
+    logCount === 0
+  )
 }
 
 type FlagSource = DbOrder & {
@@ -58,6 +102,7 @@ export function toAdminRow(o: FlagSource): AdminOrderRow {
 }
 
 async function loadOrderByCode(code: string) {
+  await expireUnpaidOrders()
   const order = await prisma.order.findUnique({
     where: { code },
     include: {
@@ -65,6 +110,7 @@ async function loadOrderByCode(code: string) {
       items: itemsInclude,
       paymentProofs: { orderBy: { createdAt: 'asc' } },
       statusLogs: { orderBy: { createdAt: 'asc' } },
+      review: { select: { id: true } },
     },
   })
   if (!order) throw new AppError('NOT_FOUND', 'Pesanan dengan kode ini tidak ditemukan.')
@@ -75,15 +121,14 @@ type LoadedOrder = Awaited<ReturnType<typeof loadOrderByCode>>
 
 async function summarize(order: LoadedOrder): Promise<OrderSummary> {
   const setting = await getShopSetting()
-  const { product, paymentProofs, statusLogs, ...rest } = order
-  // Batas waktu DP: 24 jam setelah pesanan dibuat, dan tidak melewati jadwal pengambilan
-  const created = order.createdAt.getTime()
-  const pickup = Date.parse(`${order.pickupDate.toISOString().slice(0, 10)}T${order.pickupTime.replace('.', ':')}:00+07:00`)
+  const { product, paymentProofs, statusLogs, review: _review, ...rest } = order
   return {
     order: { ...toOrder(rest as DbOrder), product },
     setting,
     dpAmount: dpAmount(order.totalPrice, setting.dpPercent),
-    dpDeadline: new Date(Math.min(created + 24 * 3_600_000, pickup)).toISOString(),
+    proofDeadline: hasProofTimer(order, paymentProofs.length, statusLogs.length)
+      ? proofUploadDeadline(order.createdAt).toISOString()
+      : null,
     ...flagsFor({ ...order, paymentProofs, statusLogs }),
     proofs: paymentProofs.map((p) => ({
       id: p.id,
@@ -118,5 +163,6 @@ export async function getOrderStatus(code: string, phone: string): Promise<Order
       reason: null,
     })),
   ].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  return { ...summary, timeline }
+  const reviewed = !!order.review
+  return { ...summary, timeline, reviewed, canReview: order.orderStatus === 'SELESAI' && !reviewed }
 }

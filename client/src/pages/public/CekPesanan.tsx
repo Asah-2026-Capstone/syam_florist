@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { Hash, Phone, Search, SearchX } from 'lucide-react'
 import { OrderDetailsList } from '@/components/order/order-details-list'
+import { ReviewForm } from '@/components/order/review-form'
 import { Field } from '@/components/shared/field'
 import { PageHeader, Price } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
@@ -18,14 +19,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCheckOrder } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useStaticSeo } from '@/lib/seo'
 import type { OrderStatusResult } from '@/lib/api/public'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { formatDateTime, formatRupiah } from '@/lib/format'
 import { checkOrderSchema, type CheckOrderValues } from '@/lib/validation'
 import { cn } from '@/lib/utils'
 
-function StatusResult({ result }: { result: OrderStatusResult }) {
+function StatusResult({ result, phone }: { result: OrderStatusResult; phone: string }) {
   const { order } = result
   const remaining = Math.max(0, order.totalPrice - order.amountPaid)
   const done = order.orderStatus === 'SELESAI'
@@ -65,6 +66,7 @@ function StatusResult({ result }: { result: OrderStatusResult }) {
         </Card>
       </div>
       <div className="flex flex-col gap-6 lg:col-span-5">
+        {(result.canReview || result.reviewed) && <ReviewForm key={order.code} code={order.code} phone={phone} reviewed={result.reviewed} />}
         <Card>
           <CardHeader>
             <CardTitle>Riwayat Status</CardTitle>
@@ -101,7 +103,7 @@ function StatusResult({ result }: { result: OrderStatusResult }) {
 }
 
 export default function CekPesanan() {
-  usePageTitle('Cek Status Pesanan')
+  useStaticSeo('/cek-pesanan')
   const [params] = useSearchParams()
   const check = useCheckOrder()
   const form = useForm<CheckOrderValues>({
@@ -161,9 +163,9 @@ export default function CekPesanan() {
         ) : check.isError ? (
           <ErrorState error={check.error} onRetry={() => form.handleSubmit(onSubmit)()} title="Status pesanan belum bisa dicek" />
         ) : check.data ? (
-          <StatusResult result={check.data} />
+          <StatusResult result={check.data} phone={check.variables?.phone ?? ''} />
         ) : (
-          <p className="text-center text-body-md text-on-surface-variant">Kode pesanan ada di halaman ringkasan dan pesan WhatsApp yang kami kirim.</p>
+          <p className="text-center text-body-md text-on-surface-variant">Kode pesanan ada di halaman ringkasan setelah Anda memesan.</p>
         )}
       </div>
     </div>

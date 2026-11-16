@@ -10,8 +10,10 @@ import { AppError, parse } from '../lib/errors'
 import { ok } from '../lib/http'
 import { prisma } from '../lib/prisma'
 import { dateOnlyToDb, toLog, toOrder, toProof, toWaLog, wibDayStart } from '../lib/serialize'
-import { flagInclude, flagsFor, itemsInclude, toAdminRow, withUniqueCode } from '../services/order.service'
+import { expireUnpaidOrders, flagInclude, flagsFor, itemsInclude, toAdminRow, withUniqueCode } from '../services/order.service'
 import { getShopSetting } from '../services/setting.service'
+import { manualSummaryCustomer, orderStatusCustomer, paymentStatusCustomer } from '../services/wa-messages'
+import { deliverWhatsapp, queueWhatsapp, type WaMessage } from '../services/whatsapp.service'
 import {
   adminNoteSchema,
   adminOrderQuerySchema,
@@ -44,6 +46,7 @@ function idParam(req: Request) {
 
 // GET /api/admin/dashboard
 export async function dashboard(_req: Request, res: Response) {
+  await expireUnpaidOrders()
   const today = todayWib()
   const todayStart = wibDayStart(today)
   const monthStart = wibDayStart(`${today.slice(0, 7)}-01`)
@@ -78,6 +81,7 @@ export async function dashboard(_req: Request, res: Response) {
 // GET /api/admin/orders
 export async function listOrders(req: Request, res: Response) {
   const f = parse(adminOrderQuerySchema, req.query)
+  await expireUnpaidOrders()
   const where: Prisma.OrderWhereInput = {
     ...(f.paymentStatus ? { paymentStatus: f.paymentStatus } : {}),
     ...(f.orderStatus ? { orderStatus: f.orderStatus } : {}),
@@ -158,6 +162,7 @@ async function loadDetail(id: string): Promise<AdminOrderDetail> {
 
 // GET /api/admin/orders/:id
 export async function getOrder(req: Request, res: Response) {
+  await expireUnpaidOrders()
   ok(res, await loadDetail(idParam(req)))
 }
 
@@ -167,7 +172,7 @@ export async function updatePaymentStatus(req: Request, res: Response) {
   const input = parse(paymentStatusSchema, req.body)
   const actor = req.admin!.name
 
-  await prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id } })
     if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
     const check = checkPaymentTransition(order, input.to)
@@ -184,11 +189,13 @@ export async function updatePaymentStatus(req: Request, res: Response) {
       }
     }
     await adjustSoldCount(tx, id, order.paymentStatus, input.to)
-    await tx.order.update({ where: { id }, data: { paymentStatus: input.to, amountPaid } })
+    const next = await tx.order.update({ where: { id }, data: { paymentStatus: input.to, amountPaid } })
     await tx.orderStatusLog.create({
       data: { orderId: id, fromValue: order.paymentStatus, toValue: input.to, actor, reason: input.reason ?? null },
     })
+    return next
   })
+  if (updated.source === 'ONLINE') queueWhatsapp([paymentStatusCustomer(updated, input.reason)])
   ok(res, await loadDetail(id))
 }
 
@@ -198,7 +205,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
   const input = parse(orderStatusSchema, req.body)
   const actor = req.admin!.name
 
-  await prisma.$transaction(async (tx) => {
+  const updated = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id } })
     if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
     const check = checkOrderTransition(order, input.to, { paidOnSite: input.paidOnSite })
@@ -215,11 +222,13 @@ export async function updateOrderStatus(req: Request, res: Response) {
         data: { orderId: id, fromValue: order.paymentStatus, toValue: 'LUNAS', actor, reason: 'Pelunasan di tempat' },
       })
     }
-    await tx.order.update({ where: { id }, data: { orderStatus: input.to } })
+    const next = await tx.order.update({ where: { id }, data: { orderStatus: input.to } })
     await tx.orderStatusLog.create({
       data: { orderId: id, fromValue: order.orderStatus, toValue: input.to, actor, reason: input.reason ?? null },
     })
+    return next
   })
+  if (updated.source === 'ONLINE') queueWhatsapp([orderStatusCustomer(updated, input.reason)])
   ok(res, await loadDetail(id))
 }
 
@@ -246,13 +255,46 @@ export async function updateNote(req: Request, res: Response) {
   ok(res, await loadDetail(id))
 }
 
-// POST /api/admin/orders/:id/resend-wa — pengiriman WhatsApp Gateway dirangkai di Tahap 3 (Task 3.1)
-export async function resendWhatsapp(req: Request, _res: Response) {
-  await loadDetail(idParam(req))
-  throw new AppError(
-    'INTERNAL_ERROR',
-    'WhatsApp Gateway belum terhubung. Isi WA_GATEWAY_TOKEN di server untuk mengaktifkan pengiriman notifikasi.',
-  )
+// POST /api/admin/orders/:id/resend-wa
+export async function resendWhatsapp(req: Request, res: Response) {
+  const id = idParam(req)
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: { items: itemsInclude, waLogs: { orderBy: { createdAt: 'desc' } } },
+  })
+  if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
+
+  // Kirim ulang pesan yang percobaan terakhirnya gagal; bila semuanya terkirim, ulangi pesan terakhir ke pelanggan
+  const latest = new Map<string, (typeof order.waLogs)[number]>()
+  for (const log of order.waLogs) {
+    const key = `${log.target}\n${log.message}`
+    if (!latest.has(key)) latest.set(key, log)
+  }
+  let messages: WaMessage[] = [...latest.values()]
+    .filter((log) => log.status === 'GAGAL')
+    .map((log) => ({ orderId: id, target: log.target, message: log.message }))
+  if (messages.length === 0) {
+    const lastToCustomer = order.waLogs.find((log) => log.target === order.customerPhone)
+    const fallback = lastToCustomer
+      ? { orderId: id, target: lastToCustomer.target, message: lastToCustomer.message }
+      : order.source === 'MANUAL'
+        ? manualSummaryCustomer(order)
+        : null
+    messages = fallback ? [fallback] : []
+  }
+  if (messages.length === 0) {
+    throw new AppError('VALIDATION_ERROR', 'Belum ada pesan WhatsApp untuk pesanan ini yang bisa dikirim ulang.')
+  }
+
+  // Satu percobaan per pesan agar admin tidak menunggu lama; admin dapat menekan tombol lagi
+  const results = []
+  for (const msg of messages) results.push(await deliverWhatsapp(msg, 1))
+  const failed = results.filter((r) => !r.ok)
+  ok(res, {
+    sent: results.length - failed.length,
+    failed: failed.length,
+    reason: failed[0] && !failed[0].ok ? failed[0].reason : undefined,
+  })
 }
 
 // POST /api/admin/transactions — transaksi manual di toko / WhatsApp
@@ -292,9 +334,10 @@ export async function createTransaction(req: Request, res: Response) {
         },
       })
       await adjustSoldCount(tx, created.id, 'MENUNGGU_PEMBAYARAN', created.paymentStatus)
-      return created
+      return { ...created, items: [] }
     }),
   )
-  // Ringkasan WhatsApp dikirim lewat WhatsApp Gateway (Tahap 3)
-  ok(res, { id: order.id, code: order.code, whatsappSent: false }, 201)
+  const summary = v.sendSummary ? manualSummaryCustomer(order) : null
+  queueWhatsapp([summary])
+  ok(res, { id: order.id, code: order.code, whatsappSent: !!summary }, 201)
 }

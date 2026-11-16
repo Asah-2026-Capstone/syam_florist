@@ -4,6 +4,7 @@ import { Controller, useFieldArray, useForm, type FieldErrors } from 'react-hook
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { AlertTriangle, CalendarDays, Clock, Flower2, Info, Package, Palette, Plus, Send, Store, Trash2, Truck } from 'lucide-react'
+import { CustomDesigner } from '@/components/order/custom-designer'
 import { ProductImage } from '@/components/product/product-image'
 import { Field, FormErrorSummary } from '@/components/shared/field'
 import { ImageUpload } from '@/components/shared/image-upload'
@@ -19,14 +20,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useCreateOrder, useProducts, useShopSetting } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useStaticSeo } from '@/lib/seo'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { applyServerErrors } from '@/lib/form-errors'
 import { TIME_SLOTS, pickupDateBounds } from '@/lib/dates'
 import { formatDate, formatRupiah } from '@/lib/format'
 import { CATEGORY_LABEL, METHOD_LABEL } from '@/lib/labels'
 import { MAX_ORDER_ITEMS, dpAmount } from '@/lib/order-rules'
-import { CATEGORIES, type Product } from '@/lib/types'
+import type { Product } from '@/lib/types'
 import { MAX_REFERENCE_FILES, makeOrderSchema, type OrderFormValues } from '@/lib/validation'
 
 const ORDER_FIELDS = [
@@ -185,7 +186,7 @@ function Summary({
 }
 
 export default function Pesan() {
-  usePageTitle('Form Pemesanan')
+  useStaticSeo('/pesan')
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const slugParam = params.get('produk')
@@ -437,36 +438,22 @@ export default function Pesan() {
               </>
             ) : (
               <>
-                <Field id="customBaseCategory" label="Kategori dasar" required error={errors.customBaseCategory?.message}>
-                  {(fieldProps) => (
-                  <Controller
-                    control={control}
-                    name="customBaseCategory"
-                    render={({ field }) => (
-                      <SelectField
-                        {...fieldProps}
-                        ref={field.ref}
-                        value={field.value}
-                        onValueChange={field.onChange}
-                        onBlur={field.onBlur}
-                        placeholder="Pilih kategori"
-                        options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] }))}
-                      />
-                    )}
-                  />
-                  )}
-                </Field>
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <Field id="customFlowerType" label="Jenis bunga" required error={errors.customFlowerType?.message}>
-                    <Input {...register('customFlowerType')} placeholder="Contoh: mawar putih dan baby breath" />
-                  </Field>
-                  <Field id="customColor" label="Warna" required error={errors.customColor?.message}>
-                    <Input {...register('customColor')} placeholder="Contoh: putih dan hijau sage" />
-                  </Field>
-                </div>
-                <Field id="customShape" label="Bentuk & ukuran" optional error={errors.customShape?.message}>
-                  <Input {...register('customShape')} placeholder="Contoh: buket bulat ukuran sedang" />
-                </Field>
+                <CustomDesigner
+                  category={values.customBaseCategory}
+                  flowers={values.customFlowerType ?? ''}
+                  colors={values.customColor ?? ''}
+                  shape={values.customShape ?? ''}
+                  onCategory={(v) => setValue('customBaseCategory', v, { shouldValidate: submitted, shouldDirty: true })}
+                  onFlowers={(v) => setValue('customFlowerType', v, { shouldValidate: submitted, shouldDirty: true })}
+                  onColors={(v) => setValue('customColor', v, { shouldValidate: submitted, shouldDirty: true })}
+                  onShape={(v) => setValue('customShape', v, { shouldValidate: submitted, shouldDirty: true })}
+                  errors={{
+                    category: errors.customBaseCategory?.message,
+                    flowers: errors.customFlowerType?.message,
+                    colors: errors.customColor?.message,
+                    shape: errors.customShape?.message,
+                  }}
+                />
                 <Field
                   id="customNotes"
                   label="Catatan desain"
@@ -474,7 +461,7 @@ export default function Pesan() {
                   error={errors.customNotes?.message}
                   counter={`${values.customNotes?.length ?? 0}/1000`}
                 >
-                  <Textarea {...register('customNotes')} maxLength={1000} placeholder="Ceritakan desain yang Anda inginkan: kertas pembungkus, pita, tema, dan lainnya." />
+                  <Textarea {...register('customNotes')} maxLength={1000} placeholder="Contoh: kertas pembungkus krem, pita marun, ada kartu ucapan kecil." />
                 </Field>
                 <p className="flex gap-2 rounded-xl bg-secondary-fixed/50 px-4 py-3 text-body-sm text-on-secondary-container">
                   <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -489,7 +476,7 @@ export default function Pesan() {
               <Field id="customerName" label="Nama lengkap" required error={errors.customerName?.message}>
                 <Input {...register('customerName')} autoComplete="name" placeholder="Contoh: Nadia Putri" />
               </Field>
-              <Field id="customerPhone" label="Nomor WhatsApp" required error={errors.customerPhone?.message} hint="Diawali 08 atau 62. Notifikasi pesanan dikirim ke nomor ini.">
+              <Field id="customerPhone" label="Nomor WhatsApp" required error={errors.customerPhone?.message} hint="Diawali 08 atau 62. Admin akan membalas konfirmasi pembayaran ke nomor ini.">
                 <Input {...register('customerPhone')} type="tel" inputMode="tel" autoComplete="tel" placeholder="0812 3456 7890" />
               </Field>
             </div>

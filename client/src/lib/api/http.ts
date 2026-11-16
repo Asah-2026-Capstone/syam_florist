@@ -1,5 +1,6 @@
 // Klien HTTP ke backend Express. Respons mengikuti format PRD: { success, data } atau { success:false, error }.
 import type { ApiFailure, ApiSuccess } from '@shared/api-types'
+import { trackSlow } from './connection'
 import { ApiError, ERROR_MESSAGE, type ApiErrorCode } from './errors'
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
@@ -31,13 +32,15 @@ function buildUrl(path: string, query?: Query) {
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   let res: Response
   try {
-    res = await fetch(buildUrl(path, opts.query), {
-      method: opts.method ?? (opts.json !== undefined || opts.form ? 'POST' : 'GET'),
-      credentials: 'include',
-      headers: opts.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: opts.form ?? (opts.json !== undefined ? JSON.stringify(opts.json) : undefined),
-      signal: opts.signal,
-    })
+    res = await trackSlow(
+      fetch(buildUrl(path, opts.query), {
+        method: opts.method ?? (opts.json !== undefined || opts.form ? 'POST' : 'GET'),
+        credentials: 'include',
+        headers: opts.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: opts.form ?? (opts.json !== undefined ? JSON.stringify(opts.json) : undefined),
+        signal: opts.signal,
+      }),
+    )
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     throw new ApiError('NETWORK_ERROR')

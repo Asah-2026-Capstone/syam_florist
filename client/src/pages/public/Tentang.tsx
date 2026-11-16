@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { HandHeart, Leaf, MapPin, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/misc'
 import { Button } from '@/components/ui/button'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useStaticSeo } from '@/lib/seo'
 import { SHOP_INFO } from '@/lib/shop-info'
 import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
 
@@ -27,7 +27,7 @@ const VALUES = [
 const STORY_IMAGE = unsplash('1487530811176-3780de880c2d')
 
 export default function Tentang() {
-  usePageTitle('Tentang Kami')
+  useStaticSeo('/tentang')
   return (
     <div className="container-page py-8 md:py-12">
       <PageHeader

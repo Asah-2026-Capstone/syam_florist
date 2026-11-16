@@ -22,27 +22,27 @@ export function ProductCard({ product, index = 0, showOrderButton = true, eager,
   return (
     <article
       className={cn(
-        'group relative flex animate-fade-up flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest/80 shadow-sm transition-shadow duration-300 hover:shadow-md',
+        'group relative flex flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-surface-container-lowest shadow-card transition-[box-shadow,transform] duration-300 ease-standard hover:-translate-y-1 hover:shadow-card-hover',
         className,
       )}
-      style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
+      data-index={index}
     >
-      <Link to={`/produk/${product.slug}`} className="flex flex-1 flex-col rounded-2xl focus-visible:ring-offset-0">
+      <Link to={`/produk/${product.slug}`} className="flex flex-1 flex-col rounded-[1.5rem] focus-visible:ring-offset-0">
         <div className="relative p-2 pb-0">
           <ProductImage
             src={product.imageUrls[0]}
             alt={product.name}
             eager={eager}
-            className="rounded-xl"
-            imgClassName={cn('transition-transform duration-500 ease-standard group-hover:scale-[1.03]', soldOut && 'grayscale opacity-60')}
+            className="rounded-t-[999px] rounded-b-[1rem]"
+            imgClassName={cn('transition-transform duration-700 ease-standard group-hover:scale-[1.05]', soldOut && 'grayscale opacity-60')}
           />
-          <AvailabilityBadge available={product.isAvailable} className="absolute left-4 top-4 shadow-card" />
+          <AvailabilityBadge available={product.isAvailable} className="absolute bottom-3 left-4 shadow-card" />
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3 pb-2 md:p-4 md:pb-2">
-          <p className="text-label-md uppercase text-on-surface-variant">{CATEGORY_LABEL[product.category]}</p>
-          <h3 className="line-clamp-2 font-body text-title-md text-on-surface">{product.name}</h3>
+          <p className="font-display text-[16px] italic text-gold-deep">{CATEGORY_LABEL[product.category]}</p>
+          <h3 className="line-clamp-2 font-display text-[22px] font-semibold leading-tight text-primary">{product.name}</h3>
           <p className="line-clamp-1 text-body-sm text-on-surface-variant">
-            {product.occasions.map((o) => OCCASION_LABEL[o]).join(' · ')}
+            {product.occasions.map((o) => OCCASION_LABEL[o]).join(', ')}
           </p>
           <Price value={product.price} className="mt-auto pt-1 text-title-md text-secondary" />
         </div>
@@ -69,8 +69,8 @@ export function ProductCard({ product, index = 0, showOrderButton = true, eager,
 
 export function ProductCardSkeleton() {
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-2">
-      <Skeleton className="aspect-[4/5] w-full" />
+    <div className="flex flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-surface-container-lowest p-2">
+      <Skeleton className="aspect-[4/5] w-full rounded-t-[999px] rounded-b-[1rem]" />
       <div className="flex flex-col gap-2 p-2 pt-3">
         <Skeleton className="h-3 w-1/3" />
         <Skeleton className="h-4 w-4/5" />

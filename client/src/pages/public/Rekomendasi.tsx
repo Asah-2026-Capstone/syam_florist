@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useAiRecommendation, useProducts } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useStaticSeo } from '@/lib/seo'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { OCCASION_KEYWORDS } from '@shared/occasion-keywords'
 import type { AiFlowerRecommendation, AiRecommendationResult } from '@/lib/types'
@@ -176,7 +176,7 @@ function Result({ result }: { result: AiRecommendationResult }) {
 }
 
 export default function Rekomendasi() {
-  usePageTitle('Rekomendasi Bunga AI')
+  useStaticSeo('/rekomendasi')
   const [params] = useSearchParams()
   const mutation = useAiRecommendation()
   const [lastQuestion, setLastQuestion] = React.useState('')

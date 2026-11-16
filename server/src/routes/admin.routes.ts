@@ -4,6 +4,7 @@ import * as orders from '../controllers/admin-orders.controller'
 import * as products from '../controllers/admin-products.controller'
 import * as auth from '../controllers/auth.controller'
 import * as reports from '../controllers/reports.controller'
+import * as reviews from '../controllers/reviews.controller'
 import { asyncHandler } from '../lib/http'
 import { requireAdmin } from '../middleware/auth'
 import { imageUpload } from '../middleware/upload'
@@ -34,6 +35,10 @@ adminRouter.put('/products/:id', productImages, asyncHandler(products.updateProd
 adminRouter.patch('/products/:id/availability', asyncHandler(products.setAvailability))
 adminRouter.patch('/products/:id/publish', asyncHandler(products.setPublished))
 adminRouter.delete('/products/:id', asyncHandler(products.deleteProduct))
+
+adminRouter.get('/reviews', asyncHandler(reviews.adminListReviews))
+adminRouter.patch('/reviews/:id/publish', asyncHandler(reviews.setReviewPublished))
+adminRouter.delete('/reviews/:id', asyncHandler(reviews.deleteReview))
 
 adminRouter.get('/reports/summary', asyncHandler(reports.summary))
 adminRouter.get('/reports/export', asyncHandler(reports.exportCsv))

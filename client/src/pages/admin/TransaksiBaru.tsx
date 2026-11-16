@@ -73,7 +73,7 @@ export default function TransaksiBaru() {
     create.mutate(payload, {
       onSuccess: ({ id, code, whatsappSent }) => {
         toast.success('Transaksi tersimpan', {
-          description: `${code} · ${formatRupiah(total)}${data.sendSummary && whatsappSent ? ' · Ringkasan dikirim ke WhatsApp' : ''}`,
+          description: `${code} · ${formatRupiah(total)}${data.sendSummary && whatsappSent ? ' · Ringkasan sedang dikirim ke WhatsApp' : ''}`,
           action: { label: 'Lihat', onClick: () => navigate(`/admin/pesanan/${id}`) },
         })
         setSubmitted(false)

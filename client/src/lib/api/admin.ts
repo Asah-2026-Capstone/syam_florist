@@ -9,7 +9,7 @@ import type {
   Paginated,
 } from '@shared/api-types'
 import type { Granularity, ReportSummary } from '../reports'
-import type { Category, OrderStatus, PaymentStatus, Product } from '../types'
+import type { AdminReview, Category, OrderStatus, PaymentStatus, Product } from '../types'
 import type { LoginValues, ManualTransactionValues, ProductFormValues } from '../validation'
 import { request } from './http'
 
@@ -40,7 +40,8 @@ export const updateCustomPrice = (id: string, price: number) =>
 export const updateAdminNote = (id: string, note: string) =>
   request<AdminOrderDetail>(`/admin/orders/${id}/note`, { method: 'PATCH', json: { note } })
 
-export const resendWhatsapp = (id: string) => request<{ ok: true }>(`/admin/orders/${id}/resend-wa`, { method: 'POST' })
+export const resendWhatsapp = (id: string) =>
+  request<{ sent: number; failed: number; reason?: string }>(`/admin/orders/${id}/resend-wa`, { method: 'POST' })
 
 export const createManualTransaction = (values: ManualTransactionValues) =>
   request<{ id: string; code: string; whatsappSent: boolean }>('/admin/transactions', { json: values })
@@ -78,3 +79,10 @@ export const getReportSummary = (from: string, to: string, granularity?: Granula
 
 export const exportReportCsv = (from: string, to: string) =>
   request<string>('/admin/reports/export', { query: { from, to }, raw: true })
+
+export const getAdminReviews = () => request<AdminReview[]>('/admin/reviews')
+
+export const setReviewPublished = (id: string, isPublished: boolean) =>
+  request<{ id: string; isPublished: boolean }>(`/admin/reviews/${id}/publish`, { method: 'PATCH', json: { isPublished } })
+
+export const deleteReview = (id: string) => request<{ deleted: true }>(`/admin/reviews/${id}`, { method: 'DELETE' })

@@ -4,6 +4,7 @@ import { formatPhone, formatRupiah } from './format'
 import { ORDER_CODE_PATTERN, generateOrderCode } from './order-code'
 import { checkOrderTransition, checkPaymentTransition, countsAsRevenue, dpAmount, hasPendingProof } from './order-rules'
 import { isValidWhatsapp, normalizeWhatsapp } from './phone'
+import { imageSrcSet, imageUrl } from './images'
 import { buildReportCsv, computeReport } from './reports'
 import type { Order } from './types'
 import { checkOrderSchema, makeOrderSchema, manualTransactionSchema, productFormSchema, reportRangeSchema } from './validation'
@@ -191,6 +192,19 @@ describe('laporan pendapatan', () => {
     const [header, first] = csv.split('\n')
     expect(header).toBe('Kode Pesanan,Tanggal,Nama Pelanggan,Produk,Jumlah,Total,Dibayar,Status Pembayaran,Status Pesanan,Sumber')
     expect(first).toContain('"Nadia, ""Putri"""')
+  })
+  it('URL Cloudinary diberi transformasi ukuran & format otomatis', () => {
+    const url = 'https://res.cloudinary.com/syam/image/upload/v1712/syam-florist/products/abc.webp'
+    expect(imageUrl(url, 320)).toBe('https://res.cloudinary.com/syam/image/upload/c_fill,g_auto,w_320,h_400,f_auto,q_auto/v1712/syam-florist/products/abc.webp')
+    expect(imageUrl(url, 1200, false)).toContain('/upload/c_limit,w_1200,f_auto,q_auto/v1712/')
+    expect(imageSrcSet(url, [320, 480])?.split(', ')).toHaveLength(2)
+    expect(imageUrl('/uploads/products/lokal.webp', 320)).toBe('/uploads/products/lokal.webp')
+  })
+  it('CSV menetralkan teks yang bisa dibaca Excel sebagai rumus', () => {
+    const evil = order({ customerName: '=HYPERLINK("http://x","klik")', productNameSnapshot: '@SUM(A1)' })
+    const [, row] = buildReportCsv([evil], '2026-11-01', '2026-11-01').split('\n')
+    expect(row).toContain(`"'=HYPERLINK(""http://x"",""klik"")"`)
+    expect(row).toContain("'@SUM(A1)")
   })
 })
 

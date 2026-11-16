@@ -9,6 +9,7 @@ import type {
   OrderStatus,
   PaymentStatus,
   Product,
+  PublicReview,
   ShopSetting,
 } from './types'
 
@@ -34,7 +35,8 @@ export interface OrderSummary {
   order: Order & { product: Pick<Product, 'slug' | 'name' | 'imageUrls'> | null }
   setting: ShopSetting
   dpAmount: number
-  dpDeadline: string
+  /** Batas unggah bukti transfer; null bila pesanan tidak dibatalkan otomatis */
+  proofDeadline: string | null
   awaitingEstimate: boolean
   awaitingVerification: boolean
   proofs: { id: string; amount: number; transferAt: string; createdAt: string }[]
@@ -42,6 +44,15 @@ export interface OrderSummary {
 
 export interface OrderStatusResult extends OrderSummary {
   timeline: { label: string; createdAt: string; reason: string | null }[]
+  /** Pesanan Selesai yang belum diulas */
+  canReview: boolean
+  reviewed: boolean
+}
+
+export interface ReviewsResponse {
+  items: PublicReview[]
+  average: number
+  count: number
 }
 
 export interface AdminSession {

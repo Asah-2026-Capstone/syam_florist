@@ -98,10 +98,10 @@ export function makeOrderSchema(now: Date = new Date()) {
           ctx.addIssue({ code: 'custom', path: ['customBaseCategory'], message: 'Pilih kategori dasar.' })
         }
         if (!data.customFlowerType) {
-          ctx.addIssue({ code: 'custom', path: ['customFlowerType'], message: 'Tulis jenis bunga yang diinginkan.' })
+          ctx.addIssue({ code: 'custom', path: ['customFlowerType'], message: 'Pilih minimal satu jenis bunga.' })
         }
         if (!data.customColor) {
-          ctx.addIssue({ code: 'custom', path: ['customColor'], message: 'Tulis warna yang diinginkan.' })
+          ctx.addIssue({ code: 'custom', path: ['customColor'], message: 'Pilih minimal satu warna.' })
         }
       }
       if (data.method === 'DIANTAR' && (!data.deliveryAddress || data.deliveryAddress.length < 10)) {

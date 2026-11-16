@@ -9,6 +9,8 @@ export const qk = {
   products: (q: pub.ProductQuery) => ['products', q] as const,
   product: (slug: string) => ['product', slug] as const,
   setting: ['setting'] as const,
+  reviews: ['reviews'] as const,
+  adminReviews: ['admin', 'reviews'] as const,
   orderSummary: (code: string) => ['order-summary', code] as const,
   session: ['admin', 'session'] as const,
   dashboard: ['admin', 'dashboard'] as const,
@@ -27,6 +29,11 @@ export const useProduct = (slug: string) =>
   useQuery({ queryKey: qk.product(slug), queryFn: () => pub.getProduct(slug), enabled: !!slug })
 
 export const useShopSetting = () => useQuery({ queryKey: qk.setting, queryFn: pub.getShopSetting, staleTime: 5 * 60_000 })
+
+export const useReviews = () => useQuery({ queryKey: qk.reviews, queryFn: pub.getReviews, staleTime: 5 * 60_000 })
+
+export const useCreateReview = () =>
+  useMutation({ mutationFn: ({ code, ...input }: { code: string; phone: string; rating: number; comment: string }) => pub.createReview(code, input) })
 
 export const useOrderSummary = (code: string) =>
   useQuery({ queryKey: qk.orderSummary(code), queryFn: () => pub.getOrderSummary(code), enabled: !!code })
@@ -120,3 +127,17 @@ export const useReport = (from: string, to: string, granularity?: Granularity, e
   })
 
 export const useExportCsv = () => useMutation({ mutationFn: ({ from, to }: { from: string; to: string }) => admin.exportReportCsv(from, to) })
+
+export const useAdminReviews = () => useQuery({ queryKey: qk.adminReviews, queryFn: admin.getAdminReviews })
+
+export function useReviewMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => {
+    qc.invalidateQueries({ queryKey: qk.adminReviews })
+    qc.invalidateQueries({ queryKey: qk.reviews })
+  }
+  return {
+    publish: useMutation({ mutationFn: ({ id, value }: { id: string; value: boolean }) => admin.setReviewPublished(id, value), onSuccess }),
+    remove: useMutation({ mutationFn: admin.deleteReview, onSuccess }),
+  }
+}

@@ -8,8 +8,9 @@ import { AvailabilityBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProduct, useProducts, useShopSetting } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
 import { ApiError } from '@/lib/api/errors'
+import { imageUrl } from '@/lib/images'
+import { siteUrl, useSeo } from '@/lib/seo'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import type { Product } from '@/lib/types'
 
@@ -69,7 +70,33 @@ export default function DetailProduk() {
   const { slug = '' } = useParams()
   const query = useProduct(slug)
   const shop = useShopSetting().data
-  usePageTitle(query.data?.name ?? 'Detail Produk')
+  const p = query.data
+  useSeo(
+    p
+      ? {
+          title: `${p.name} · ${CATEGORY_LABEL[p.category]}`,
+          description: `${p.description.slice(0, 150).trim()}${p.description.length > 150 ? '…' : ''}`,
+          image: p.imageUrls[0] ? imageUrl(p.imageUrls[0], 1200, false) : undefined,
+          type: 'product',
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'Product',
+            name: p.name,
+            description: p.description,
+            image: p.imageUrls.map((u) => imageUrl(u, 1200, false)),
+            category: CATEGORY_LABEL[p.category],
+            brand: { '@type': 'Brand', name: 'Syam Florist' },
+            offers: {
+              '@type': 'Offer',
+              price: p.price,
+              priceCurrency: 'IDR',
+              availability: p.isAvailable ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+              url: `${siteUrl()}/produk/${p.slug}`,
+            },
+          },
+        }
+      : { title: 'Detail Produk', noindex: query.isError },
+  )
 
   if (query.isPending) return <DetailSkeleton />
   if (query.isError) {

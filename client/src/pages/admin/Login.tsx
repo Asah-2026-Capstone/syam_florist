@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useLogin } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useSeo } from '@/lib/seo'
 import { errorMessage } from '@/lib/api/errors'
 import { loginSchema, type LoginValues } from '@/lib/validation'
 
 export default function Login() {
-  usePageTitle('Masuk Admin')
+  useSeo({ title: 'Masuk Admin', noindex: true })
   const navigate = useNavigate()
   const [params] = useSearchParams()
   // Kembali ke halaman admin yang dituju sebelum diminta login

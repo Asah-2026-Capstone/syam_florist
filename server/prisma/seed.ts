@@ -32,7 +32,7 @@ async function main() {
     accountNo: process.env.PAYMENT_ACCOUNT_NUMBER ?? '1234567890',
     accountName: process.env.PAYMENT_ACCOUNT_NAME ?? 'Syam Florist',
     dpPercent: Number(process.env.PAYMENT_DP_PERCENT ?? 50),
-    shopAddress: 'Jl. Margonda Raya No. 21, Pondok Cina, Beji, Kota Depok, Jawa Barat 16424',
+    shopAddress: 'Jl. Komjen Pol. M. Jasin, Pasir Gunung Selatan, Cimanggis, Kota Depok, Jawa Barat',
     openHours: 'Senin–Sabtu 08.00–20.00 WIB, Minggu 09.00–17.00 WIB',
   }
   await prisma.setting.upsert({ where: { id: 'default' }, update: setting, create: { id: 'default', ...setting } })
@@ -139,8 +139,30 @@ async function main() {
     },
   })
 
-  const counts = await Promise.all([prisma.user.count(), prisma.product.count(), prisma.order.count()])
-  console.log(`Seed selesai: ${counts[0]} admin, ${counts[1]} produk, ${counts[2]} pesanan.`)
+  // Ulasan contoh hanya untuk pengembangan agar tampilan beranda bisa dicek.
+  // Di production ulasan berasal dari pelanggan asli lewat halaman Cek Pesanan.
+  if (process.env.NODE_ENV !== 'production' && (await prisma.review.count()) === 0) {
+    const sample = [
+      ['Nadia Putri', 5, 'Buketnya rapi dan mawarnya masih segar sampai acara wisuda selesai. Diambil tepat jam yang saya pilih.'],
+      ['Rizky Pratama', 5, 'Karangan bunga papan untuk pembukaan toko datang lebih awal dan tulisannya sesuai permintaan.'],
+      ['Dewi Anggraini', 4, 'Warna kertasnya sama persis dengan referensi yang saya kirim. Admin cepat membalas konfirmasi.'],
+      ['Fajar Hidayat', 5, 'Pesan buket sidang untuk adik, hasilnya cantik dan harganya jelas dari awal.'],
+      ['Sari Wulandari', 5, 'Standing flower untuk keluarga yang berduka dirangkai dengan sopan dan diantar tepat waktu.'],
+      ['Ahmad Maulana', 4, 'Buket uang untuk lamaran rapi sekali. Proses pesan online-nya mudah diikuti.'],
+    ] as const
+    await prisma.review.createMany({
+      data: sample.map(([customerName, rating, comment], i) => ({
+        customerName,
+        rating,
+        comment,
+        isPublished: true,
+        createdAt: new Date(Date.UTC(2026, 5, 20 - i * 2, 4)),
+      })),
+    })
+  }
+
+  const counts = await Promise.all([prisma.user.count(), prisma.product.count(), prisma.order.count(), prisma.review.count()])
+  console.log(`Seed selesai: ${counts[0]} admin, ${counts[1]} produk, ${counts[2]} pesanan, ${counts[3]} ulasan.`)
 }
 
 main()

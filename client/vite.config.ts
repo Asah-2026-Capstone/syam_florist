@@ -3,6 +3,13 @@ import path from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Sama seperti rewrite di vercel.json: /api dan /sitemap.xml dilayani backend Express
+const apiTarget = process.env.API_PROXY_TARGET ?? 'http://localhost:4000'
+const apiProxy = {
+  '/api': { target: apiTarget, changeOrigin: true },
+  '/sitemap.xml': { target: apiTarget, changeOrigin: true, rewrite: () => '/api/sitemap.xml' },
+}
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -14,10 +21,10 @@ export default defineConfig({
   server: {
     port: 5173,
     // Permintaan /api diteruskan ke backend Express agar cookie sesi berada di origin yang sama
-    proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: true } },
+    proxy: apiProxy,
   },
   preview: {
-    proxy: { '/api': { target: 'http://localhost:4000', changeOrigin: true } },
+    proxy: apiProxy,
   },
   build: {
     rollupOptions: {

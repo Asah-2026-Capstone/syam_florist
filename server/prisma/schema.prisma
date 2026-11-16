@@ -138,6 +138,7 @@ model Order {
   statusLogs          OrderStatusLog[]
   waLogs              WhatsappLog[]
   items               OrderItem[]
+  review              Review?
 
   @@index([paymentStatus])
   @@index([orderStatus])
@@ -197,6 +198,20 @@ model WhatsappLog {
   createdAt DateTime @default(now())
 
   @@index([orderId])
+}
+
+// Ulasan pelanggan: hanya dari pesanan yang sudah Selesai, tampil di beranda setelah disetujui admin
+model Review {
+  id           String   @id @default(cuid())
+  orderId      String?  @unique
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customerName String
+  rating       Int
+  comment      String   @db.Text
+  isPublished  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([isPublished, createdAt])
 }
 
 model AiQueryLog {

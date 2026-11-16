@@ -5,7 +5,7 @@ import { env } from '../config/env'
 import { prisma } from '../lib/prisma'
 
 export const DEFAULT_SHOP = {
-  shopAddress: 'Jl. Margonda Raya No. 21, Pondok Cina, Beji, Kota Depok, Jawa Barat 16424',
+  shopAddress: 'Jl. Komjen Pol. M. Jasin, Pasir Gunung Selatan, Cimanggis, Kota Depok, Jawa Barat',
   openHours: 'Senin–Sabtu 08.00–20.00 WIB, Minggu 09.00–17.00 WIB',
 }
 

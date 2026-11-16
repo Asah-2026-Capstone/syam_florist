@@ -6,30 +6,40 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatRupiah, formatThousands, parseThousands } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { FlowerMark, SprigDivider } from './botanical'
+import { SprigDivider } from './botanical'
+
+export function BrandSeal({ className, eager, size = 48, alt = '' }: { className?: string; eager?: boolean; size?: number; alt?: string }) {
+  return (
+    <img
+      src="/brand/logo-128.webp"
+      srcSet="/brand/logo-128.webp 128w, /brand/logo-360.webp 360w"
+      sizes={`${size}px`}
+      alt={alt}
+      width={size}
+      height={size}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      className={cn('size-10 shrink-0 md:size-12', className)}
+    />
+  )
+}
 
 export function Logo({ to = '/', className, light = false }: { to?: string; className?: string; light?: boolean }) {
   return (
-    <Link to={to} className={cn('inline-flex min-h-11 items-center gap-2 rounded-lg', className)} aria-label="Syam Florist, ke beranda">
-      <span
-        className={cn(
-          'flex size-9 items-center justify-center rounded-xl',
-          light ? 'bg-on-primary text-primary' : 'bg-primary text-on-primary',
-        )}
-      >
-        <FlowerMark className="size-6" />
-      </span>
-      <span className={cn('font-display text-headline-sm leading-none', light ? 'text-on-primary' : 'text-primary')}>
-        Syam <span className={cn('italic', light ? 'text-secondary-container' : 'text-secondary')}>Florist</span>
+    <Link to={to} className={cn('group inline-flex min-h-11 items-center gap-2.5 rounded-lg', className)} aria-label="Syam Florist, ke beranda">
+      <BrandSeal eager className="transition-transform duration-700 ease-standard group-hover:rotate-[20deg]" />
+      <span className={cn('font-display text-[26px] font-semibold leading-none tracking-tight', light ? 'text-on-primary' : 'text-primary')}>
+        Syam Florist
       </span>
     </Link>
   )
 }
 
-export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
+/** Penanda kecil di atas judul: teks miring serif dengan garis emas pendek */
+export function Eyebrow({ children, className, light = false }: { children: React.ReactNode; className?: string; light?: boolean }) {
   return (
-    <p className={cn('inline-flex items-center gap-2 text-label-sm uppercase text-secondary', className)}>
-      <span className="size-1.5 rounded-full bg-secondary" aria-hidden="true" />
+    <p className={cn('inline-flex items-center gap-3 font-display text-[19px] font-medium italic', light ? 'text-gold-light' : 'text-gold-deep', className)}>
+      <span className={cn('h-px w-8', light ? 'bg-gold-light/70' : 'bg-gold')} aria-hidden="true" />
       {children}
     </p>
   )

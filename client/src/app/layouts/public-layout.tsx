@@ -27,7 +27,7 @@ function Header() {
   React.useEffect(() => setOpen(false), [location.pathname])
 
   return (
-    <header className="sticky top-0 z-40 border-b border-outline-variant/80 bg-background/90 shadow-header backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-gold/30 bg-background/90 shadow-header backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4 md:h-20">
         <Logo />
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Menu utama">
@@ -37,8 +37,8 @@ function Header() {
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'relative flex h-11 items-center rounded-xl px-4 text-label-lg transition-colors duration-150 hover:bg-surface-container-high hover:text-primary',
-                  isActive ? 'text-primary after:absolute after:inset-x-4 after:bottom-1 after:h-0.5 after:rounded-full after:bg-secondary' : 'text-on-surface-variant',
+                  'relative flex h-11 items-center px-4 text-label-lg transition-colors duration-200 after:absolute after:inset-x-4 after:bottom-1.5 after:h-px after:origin-left after:bg-gold after:transition-transform after:duration-300 after:ease-standard hover:text-primary hover:after:scale-x-100',
+                  isActive ? 'text-primary after:scale-x-100' : 'text-on-surface-variant after:scale-x-0',
                 )
               }
             >
@@ -78,7 +78,7 @@ function Header() {
                     className={({ isActive }) =>
                       cn(
                         'flex min-h-12 items-center rounded-xl px-4 text-body-lg font-semibold transition-colors',
-                        isActive ? 'bg-primary-fixed/70 text-primary' : 'text-on-surface hover:bg-surface-container-high',
+                        isActive ? 'bg-gold-pale text-primary' : 'text-on-surface hover:bg-surface-container-high',
                       )
                     }
                   >
@@ -103,8 +103,8 @@ function Header() {
 function Footer() {
   const shop = useShopSetting().data
   return (
-    <footer className="relative mt-space-xl overflow-hidden bg-primary text-on-primary">
-      <LeafSprig className="pointer-events-none absolute -right-6 -top-4 h-56 text-on-primary/10" />
+    <footer className="damask relative overflow-hidden border-t-4 border-gold-light/60 bg-primary-container text-on-primary">
+      <LeafSprig className="pointer-events-none absolute -right-6 -top-4 h-56 text-gold-light/15" />
       <div className="container-page relative grid gap-8 py-12 md:grid-cols-[1.4fr_1fr_1fr] md:py-14">
         <div className="flex flex-col gap-4">
           <Logo light />
@@ -117,7 +117,7 @@ function Footer() {
               href={SHOP_INFO.instagramUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-xl border border-on-primary/25 px-4 text-label-lg transition-colors hover:bg-on-primary/10"
+              className="inline-flex min-h-11 items-center rounded-full border border-gold-light/40 px-4 text-label-lg transition-colors hover:bg-on-primary/10"
             >
               Instagram @{SHOP_INFO.instagram}
             </a>
@@ -125,25 +125,25 @@ function Footer() {
               href={SHOP_INFO.tiktokUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-xl border border-on-primary/25 px-4 text-label-lg transition-colors hover:bg-on-primary/10"
+              className="inline-flex min-h-11 items-center rounded-full border border-gold-light/40 px-4 text-label-lg transition-colors hover:bg-on-primary/10"
             >
               TikTok
             </a>
           </div>
         </div>
         <div className="flex flex-col gap-3">
-          <h2 className="font-display text-headline-sm text-on-primary">Kunjungi Toko</h2>
-          <p className="flex gap-2 text-body-sm text-on-primary/80">
+          <h2 className="font-display text-headline-sm text-gold-light">Kunjungi Toko</h2>
+          <a href={SHOP_INFO.mapsUrl} target="_blank" rel="noreferrer" className="flex gap-2 text-body-sm text-on-primary/80 transition-colors hover:text-on-primary">
             <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {shop?.shopAddress ?? 'Memuat alamat toko...'}
-          </p>
+          </a>
           <p className="flex gap-2 text-body-sm text-on-primary/80">
             <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             {shop?.openHours ?? 'Memuat jam operasional...'}
           </p>
         </div>
         <div className="flex flex-col gap-1">
-          <h2 className="mb-2 font-display text-headline-sm text-on-primary">Tautan</h2>
+          <h2 className="mb-2 font-display text-headline-sm text-gold-light">Tautan</h2>
           {[
             { to: '/katalog', label: 'Katalog Produk' },
             { to: '/rekomendasi', label: 'Rekomendasi Bunga AI' },
@@ -159,7 +159,7 @@ function Footer() {
       </div>
       <div className="border-t border-on-primary/15">
         <p className="container-page py-5 text-body-sm text-on-primary/70">
-          © {new Date().getFullYear()} Syam Florist · Florist Depok untuk buket wisuda, sidang, dan acara spesial.
+          © {new Date().getFullYear()} PT. Syam Florist Jaya Abadi, Depok.
         </p>
       </div>
     </footer>
@@ -173,7 +173,7 @@ function FloatingOrderButton() {
   if (hidden) return null
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:hidden">
-      <Button asChild variant="secondary" size="lg" className="pointer-events-auto w-full max-w-sm shadow-overlay">
+      <Button asChild size="lg" className="pointer-events-auto w-full max-w-sm shadow-overlay">
         <Link to="/pesan">
           <ShoppingBag aria-hidden="true" />
           Pesan Sekarang

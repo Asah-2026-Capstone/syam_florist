@@ -31,5 +31,13 @@ export function loadTestEnv() {
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',
     CLOUDINARY_API_SECRET: '',
+    // Pengujian tidak pernah mengirim WhatsApp sungguhan; gateway dipalsukan per kasus
+    WA_GATEWAY_TOKEN: '',
+    WA_GATEWAY_BASE_URL: 'https://wa-gateway.test/send',
+    WA_ADMIN_TARGET: '6281200000000',
+    WA_RETRY_MAX: '2',
+    WA_RETRY_DELAY_MS: '1',
+    // Banyak skenario membuat pesanan; batas pesanan per jam tidak sedang diuji
+    RATE_LIMIT_ORDER_MAX: '200',
   }
 }

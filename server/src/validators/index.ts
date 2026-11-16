@@ -100,6 +100,22 @@ export const orderCodeParam = z
 
 export const checkOrderSchema = z.object({ phone: whatsapp })
 
+export const reviewSchema = z.object({
+  phone: whatsapp,
+  rating: z.coerce
+    .number({ invalid_type_error: 'Pilih jumlah bintang.' })
+    .int('Pilih jumlah bintang.')
+    .min(1, 'Pilih minimal 1 bintang.')
+    .max(5, 'Maksimal 5 bintang.'),
+  comment: z
+    .string({ required_error: 'Tulis ulasan Anda.' })
+    .trim()
+    .min(10, 'Tulis ulasan minimal 10 karakter.')
+    .max(500, 'Ulasan maksimal 500 karakter.'),
+})
+
+export const reviewPublishSchema = z.object({ isPublished: z.boolean({ required_error: 'Status tampil wajib diisi.' }) })
+
 export function makeProofSchema(now: Date = new Date()) {
   return z.object({
     amount: z.coerce.number({ invalid_type_error: 'Nominal harus berupa angka.' }).int('Nominal harus bilangan bulat.').min(1000, 'Nominal minimal Rp 1.000.'),

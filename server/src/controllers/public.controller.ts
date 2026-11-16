@@ -9,7 +9,7 @@ import { prisma } from '../lib/prisma'
 import { dateOnlyToDb, toProduct } from '../lib/serialize'
 import { assertImageContents } from '../middleware/upload'
 import { isOwnImageUrl, uploadImages } from '../services/cloudinary.service'
-import { getOrderStatus, getOrderSummary, withUniqueCode } from '../services/order.service'
+import { EXPIRED_REASON, expireUnpaidOrders, getOrderStatus, getOrderSummary, withUniqueCode } from '../services/order.service'
 import { getPublicSetting } from '../services/setting.service'
 import {
   checkOrderSchema,
@@ -134,6 +134,7 @@ export async function createOrder(req: Request, res: Response) {
       },
     }),
   )
+  // Tidak ada WhatsApp otomatis di sini: nomor pemesan belum terbukti asli. Pelanggan menghubungi toko setelah mengunggah bukti.
   ok(res, { code: order.code }, 201)
 }
 
@@ -158,10 +159,17 @@ export async function uploadProof(req: Request, res: Response) {
   if (!file) throw new AppError('VALIDATION_ERROR', 'Pilih foto bukti transfer.', { file: 'Pilih foto bukti transfer.' })
   assertImageContents([file])
 
-  const order = await prisma.order.findUnique({ where: { code } })
+  await expireUnpaidOrders()
+  const order = await prisma.order.findUnique({ where: { code }, include: { statusLogs: { orderBy: { createdAt: 'desc' }, take: 1 } } })
   if (!order) throw new AppError('NOT_FOUND', 'Pesanan dengan kode ini tidak ditemukan.')
   if (order.orderStatus === 'DIBATALKAN') {
-    throw new AppError('FORBIDDEN', 'Pesanan ini sudah dibatalkan sehingga bukti transfer tidak dapat dikirim.')
+    const expired = order.statusLogs[0]?.reason === EXPIRED_REASON
+    throw new AppError(
+      'FORBIDDEN',
+      expired
+        ? `Pesanan ini dibatalkan otomatis karena ${EXPIRED_REASON.charAt(0).toLowerCase()}${EXPIRED_REASON.slice(1)} Silakan buat pesanan baru.`
+        : 'Pesanan ini sudah dibatalkan sehingga bukti transfer tidak dapat dikirim.',
+    )
   }
   if (order.paymentStatus === 'LUNAS') throw new AppError('FORBIDDEN', 'Pembayaran pesanan ini sudah lunas.')
 

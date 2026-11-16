@@ -144,7 +144,7 @@ function PaymentPanel({ order, onPayment }: { order: AdminOrderDetail; onPayment
                     className="flex w-full items-center gap-3 rounded-xl border border-outline-variant p-2 text-left transition-colors hover:bg-surface-container-low"
                     aria-label={`Lihat bukti transfer ${formatRupiah(p.amount)}`}
                   >
-                    <img src={imageUrl(p.imageUrl, 160)} alt="" className="size-14 shrink-0 rounded-lg object-cover" />
+                    <img src={imageUrl(p.imageUrl, 160)} alt="" loading="lazy" decoding="async" className="size-14 shrink-0 rounded-lg object-cover" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-label-lg tabular-nums">{formatRupiah(p.amount)}</span>
                       <span className="block text-body-sm text-on-surface-variant">Transfer {formatDate(p.transferAt)}</span>
@@ -310,7 +310,10 @@ function WhatsappCard({ order }: { order: AdminOrderDetail }) {
   const failed = order.waLogs.filter((w) => w.status === 'GAGAL')
   const resend = () =>
     resendWa.mutate(undefined, {
-      onSuccess: () => toast.success('Notifikasi WhatsApp dikirim ulang'),
+      onSuccess: ({ sent, failed, reason }) => {
+        if (failed === 0) toast.success(sent > 1 ? `${sent} notifikasi WhatsApp dikirim ulang` : 'Notifikasi WhatsApp dikirim ulang')
+        else toast.error(`${failed} notifikasi gagal dikirim`, { description: reason })
+      },
       onError: (err) => toast.error('WhatsApp gagal dikirim', { description: errorMessage(err) }),
     })
   return (
@@ -338,7 +341,7 @@ function WhatsappCard({ order }: { order: AdminOrderDetail }) {
                   <span className="text-label-md text-on-surface-variant">Ke {formatPhone(w.target)}</span>
                   <Badge variant={w.status === 'TERKIRIM' ? 'success' : 'danger'}>{w.status === 'TERKIRIM' ? 'Terkirim' : 'Gagal'}</Badge>
                 </div>
-                <p className="mt-1 text-body-sm">{w.message}</p>
+                <p className="mt-1 whitespace-pre-line text-body-sm [overflow-wrap:anywhere]">{w.message}</p>
                 <p className="mt-1 text-body-sm text-on-surface-variant">{formatDateTime(w.createdAt)}</p>
               </li>
             ))}
@@ -502,7 +505,7 @@ export default function DetailPesanan() {
                           className="block aspect-square w-full overflow-hidden rounded-xl border border-outline-variant"
                           aria-label={`Perbesar referensi ${i + 1}`}
                         >
-                          <img src={imageUrl(src, 320)} alt={`Referensi desain ${i + 1}`} className="size-full object-cover transition-transform hover:scale-105" />
+                          <img src={imageUrl(src, 320)} alt={`Referensi desain ${i + 1}`} loading="lazy" decoding="async" className="size-full object-cover transition-transform hover:scale-105" />
                         </button>
                       </li>
                     ))}

@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Switch } from '@/components/ui/switch'
 import { useProducts } from '@/hooks/queries'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useStaticSeo } from '@/lib/seo'
 import { useWaLink } from '@/hooks/use-shop'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import { CATEGORIES, OCCASIONS, type Category } from '@/lib/types'
@@ -49,7 +49,7 @@ function AvailabilityToggle({ checked, onChange, id }: { checked: boolean; onCha
 }
 
 export default function Katalog() {
-  usePageTitle('Katalog Buket Bunga Depok')
+  useStaticSeo('/katalog')
   const [params, setParams] = useSearchParams()
   const waCustom = useWaLink('Halo Syam Florist, saya ingin memesan rangkaian bunga custom.')
   const category = parseEnum(params.get('kategori'), CATEGORIES)

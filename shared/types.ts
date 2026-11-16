@@ -161,3 +161,25 @@ export interface AiRecommendationResult {
   items: AiFlowerRecommendation[]
   note: string
 }
+
+export const MIN_REVIEW_RATING = 1
+export const MAX_REVIEW_RATING = 5
+
+/** Ulasan yang tampil di beranda. Nama disingkat (misalnya "Nadia P.") demi privasi. */
+export interface PublicReview {
+  id: string
+  name: string
+  rating: number
+  comment: string
+  createdAt: string
+}
+
+export interface AdminReview {
+  id: string
+  customerName: string
+  rating: number
+  comment: string
+  isPublished: boolean
+  createdAt: string
+  order: { id: string; code: string; productNameSnapshot: string } | null
+}

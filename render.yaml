@@ -1,0 +1,40 @@
+# Blueprint Render untuk backend (Dashboard Render → New → Blueprint → pilih repo ini).
+# Nilai rahasia (sync: false) diisi manual di dashboard; lihat server/.env.production.example.
+services:
+  - type: web
+    name: syam-florist-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    # Migrasi dijalankan setiap deploy sebelum server menyala (aman: hanya menerapkan migrasi baru)
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Jakarta
+      - key: TRUST_PROXY_HOPS
+        value: '2'
+      - key: CLIENT_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WA_GATEWAY_TOKEN
+        sync: false
+      - key: WA_ADMIN_TARGET
+        sync: false
+      - key: PAYMENT_ACCOUNT_NUMBER
+        sync: false

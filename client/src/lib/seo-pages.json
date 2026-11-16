@@ -1,0 +1,31 @@
+{
+  "/": {
+    "title": "Syam Florist Depok | Buket Bunga Wisuda, Sidang, dan Acara",
+    "description": "Syam Florist Depok: buket bunga wisuda, sidang, pernikahan, karangan bunga papan, dan dekorasi acara. Lihat katalog dan pesan online tanpa menunggu balasan chat."
+  },
+  "/katalog": {
+    "title": "Katalog Buket Bunga Depok | Syam Florist Depok",
+    "description": "Katalog buket mawar, lili, buket uang, karangan bunga papan, standing flower, dan dekorasi acara di Depok lengkap dengan harga dan status stok."
+  },
+  "/rekomendasi": {
+    "title": "Rekomendasi Bunga AI | Syam Florist Depok",
+    "description": "Bingung memilih bunga? Ceritakan acaranya dan dapatkan rekomendasi jenis bunga beserta produk yang cocok dari katalog Syam Florist."
+  },
+  "/pesan": {
+    "title": "Form Pemesanan | Syam Florist Depok",
+    "description": "Pesan buket bunga siap jadi atau desain custom secara online. Pilih tanggal dan jam ambil, lalu bayar DP lewat transfer bank."
+  },
+  "/tentang": {
+    "title": "Tentang Kami | Syam Florist Depok",
+    "description": "Kenali Syam Florist, toko bunga di Margonda Depok yang merangkai buket wisuda, sidang, pernikahan, dan dekorasi acara dengan bunga segar."
+  },
+  "/kontak": {
+    "title": "Kontak & Lokasi Florist Depok | Syam Florist Depok",
+    "description": "Alamat, jam buka, dan nomor WhatsApp Syam Florist di Jl. Margonda Raya, Depok. Ambil pesanan di toko atau minta diantar."
+  },
+  "/cek-pesanan": {
+    "title": "Cek Status Pesanan | Syam Florist Depok",
+    "description": "Cek status pesanan dan pembayaran dengan kode pesanan dan nomor WhatsApp.",
+    "noindex": true
+  }
+}

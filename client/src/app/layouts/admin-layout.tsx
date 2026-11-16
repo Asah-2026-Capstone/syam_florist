@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText } from 'lucide-react'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote } from 'lucide-react'
 import { toast } from 'sonner'
 import { Logo } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useDashboard, useLogout, useSession } from '@/hooks/queries'
-import { usePageTitle } from '@/hooks/use-page-title'
+import { useSeo } from '@/lib/seo'
 import { errorMessage } from '@/lib/api/errors'
 import { cn } from '@/lib/utils'
 
@@ -26,6 +26,7 @@ const NAV = [
   { to: '/admin/pesanan', label: 'Pesanan', short: 'Pesanan', icon: ReceiptText },
   { to: '/admin/transaksi/baru', label: 'Transaksi Baru', short: 'Transaksi', icon: PlusCircle },
   { to: '/admin/produk', label: 'Produk', short: 'Produk', icon: Package },
+  { to: '/admin/ulasan', label: 'Ulasan', short: 'Ulasan', icon: MessageSquareQuote },
   { to: '/admin/laporan', label: 'Laporan', short: 'Laporan', icon: BarChart3 },
 ]
 
@@ -107,7 +108,7 @@ function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur pb-safe lg:hidden"
       aria-label="Menu admin"
     >
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-6">
         {NAV.map(({ to, short, icon: Icon }) => (
           <li key={to}>
             <NavLink
@@ -220,7 +221,7 @@ function useAdminGuard() {
 
 export function AdminLayout() {
   const title = usePageHeading()
-  usePageTitle(`${title} · Admin`)
+  useSeo({ title: `${title} · Admin`, noindex: true })
   const { session, loginPath } = useAdminGuard()
 
   if (session.isPending) {

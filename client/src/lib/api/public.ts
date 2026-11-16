@@ -1,17 +1,22 @@
 // API publik (tanpa login): /api/products, /api/settings, /api/ai, /api/orders, /api/uploads.
-import type { OrderStatusResult, OrderSummary, ProductQuery, PublicSetting } from '@shared/api-types'
+import type { OrderStatusResult, OrderSummary, ProductQuery, PublicSetting, ReviewsResponse } from '@shared/api-types'
 import type { AiRecommendationResult, Product } from '../types'
 import type { OrderFormValues, ProofFormValues } from '../validation'
 import { ApiError } from './errors'
 import { request } from './http'
 
-export type { OrderStatusResult, OrderSummary, ProductQuery }
+export type { OrderStatusResult, OrderSummary, ProductQuery, ReviewsResponse }
 
 export const getProducts = (query: ProductQuery = {}) => request<Product[]>('/products', { query: { ...query } })
 
 export const getProduct = (slug: string) => request<Product>(`/products/${encodeURIComponent(slug)}`)
 
 export const getShopSetting = () => request<PublicSetting>('/settings')
+
+export const getReviews = () => request<ReviewsResponse>('/reviews')
+
+export const createReview = (code: string, input: { phone: string; rating: number; comment: string }) =>
+  request<{ id: string }>(`/orders/${encodeURIComponent(code.trim().toUpperCase())}/review`, { json: input })
 
 // Server membatasi AI 12 detik; klien memberi sedikit kelonggaran untuk jaringan
 const AI_CLIENT_TIMEOUT_MS = 15_000

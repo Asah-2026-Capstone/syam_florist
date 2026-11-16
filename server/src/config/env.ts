@@ -37,7 +37,7 @@ const schema = z.object({
   PAYMENT_ACCOUNT_NAME: z.string().default('Syam Florist'),
   PAYMENT_DP_PERCENT: z.coerce.number().int().min(1).max(100).default(50),
 
-  CSRF_SECRET: optional,
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   RATE_LIMIT_LOGIN_MAX: int(5),
   RATE_LIMIT_AI_MAX: int(10),
   RATE_LIMIT_ORDER_MAX: int(20),

@@ -137,3 +137,10 @@ export function orderLines(
 export function orderSummaryName(names: string[]) {
   return names.length > 1 ? `${names[0]} + ${names.length - 1} produk lain` : names[0]
 }
+
+/** Pesanan produk online yang belum mengunggah bukti transfer dalam waktu ini dibatalkan otomatis */
+export const PROOF_UPLOAD_MINUTES = 15
+
+export function proofUploadDeadline(createdAt: Date | string) {
+  return new Date(new Date(createdAt).getTime() + PROOF_UPLOAD_MINUTES * 60_000)
+}
