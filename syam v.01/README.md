@@ -30,7 +30,7 @@ syam v.01/
 │   ├── validators/            # skema Zod tiap endpoint
 │   ├── controllers/           # auth, product, order
 │   └── routes/                # public.routes.ts, admin.routes.ts
-└── docs/diagram/              # use case, activity diagram, ERD (.drawio)
+└── docs/LOGBOOK-CHECKPOINT-1.md  # logbook checkpoint 1 (diagram ada di ../docs)
 ```
 
 Alur satu permintaan: **route → (requireAdmin) → controller → validator Zod → Prisma → PostgreSQL**,

@@ -36,9 +36,9 @@ Berikutnya, saya akan menambahkan fitur unggah foto produk dan bukti transfer, n
 
 Urutan yang disarankan:
 
-1. **Use case diagram** — ekspor `docs/diagram/use-case-diagram.drawio` ke PNG
-2. **Activity diagram** — ekspor `docs/diagram/activity-diagram.drawio` ke PNG
-3. **ERD** — ekspor `docs/diagram/erd.drawio` ke PNG
+1. **Use case diagram** — ekspor `docs/use-case-diagram.drawio` (folder docs di root repo) ke PNG
+2. **Activity diagram** — ekspor `docs/activity-diagram.drawio` (folder docs di root repo) ke PNG
+3. **ERD** — ekspor `docs/erd.drawio` (folder docs di root repo) ke PNG
 4. Screenshot **struktur folder** `syam v.01` di VS Code
 5. Screenshot **Prisma Studio** (`npm run db:studio`) yang menampilkan tabel Product terisi seed
 6. Screenshot terminal `npm run db:deploy` + `npm run db:seed` berhasil
