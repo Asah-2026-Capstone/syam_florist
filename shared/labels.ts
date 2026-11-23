@@ -13,7 +13,12 @@ import type {
 export const CATEGORY_LABEL: Record<Category, string> = {
   BUKET_MAWAR: 'Buket Mawar',
   BUKET_LILI: 'Buket Lili',
+  BUKET_MATAHARI: 'Buket Matahari',
+  BUKET_ROMANTIS: 'Buket Romantis',
+  BUKET_ULTAH: 'Buket Ulang Tahun',
+  BUKET_WISUDA: 'Buket Wisuda',
   BUKET_UANG: 'Buket Uang',
+  BUNGA_MEJA: 'Bunga Meja',
   KARANGAN_PAPAN: 'Karangan Bunga Papan',
   STANDING_FLOWER: 'Standing Flower',
   DEKORASI_ACARA: 'Dekorasi Acara',
