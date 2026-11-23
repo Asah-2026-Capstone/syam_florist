@@ -4,6 +4,19 @@ import bcrypt from 'bcrypt'
 import { PrismaClient } from '@prisma/client'
 import { SEED_PRODUCTS } from './seed-data'
 
+// Produk contoh lama (foto Unsplash) yang sudah dikeluarkan dari katalog
+const REMOVED_PRODUCT_IDS = [
+  'prd_standing_duka',
+  'prd_casablanca_sidang',
+  'prd_buket_uang_nikah',
+  'prd_dekor_akad_dusty',
+  'prd_lili_campur',
+  'prd_mawar_pink_ultah',
+  'prd_pastel_sidang',
+  'prd_garden_rose',
+  'prd_mawar_oranye',
+]
+
 const prisma = new PrismaClient()
 
 function required(name: string) {
@@ -38,9 +51,25 @@ async function main() {
   await prisma.setting.upsert({ where: { id: 'default' }, update: setting, create: { id: 'default', ...setting } })
 
   // ===== Produk =====
+  // Produk contoh lama berfoto Unsplash sudah diganti foto asli toko; hapus dari database
+  // yang dibuat sebelum perubahan ini. Pesanan yang terkait tetap ada (productId menjadi null).
+  const removed = await prisma.product.deleteMany({ where: { id: { in: REMOVED_PRODUCT_IDS } } })
+  if (removed.count) console.log(`Produk contoh lama dihapus: ${removed.count}`)
+
   for (const p of SEED_PRODUCTS) {
-    await prisma.product.upsert({ where: { id: p.id }, update: {}, create: p })
+    const existing = await prisma.product.findUnique({ where: { id: p.id }, select: { imageUrls: true } })
+    if (!existing) {
+      await prisma.product.create({ data: p })
+    } else if (existing.imageUrls.some((u) => u.includes('images.unsplash.com'))) {
+      // Masih memakai foto Unsplash lama: ganti dengan foto asli. Produk lain tidak disentuh
+      // agar perubahan yang dibuat admin tetap aman.
+      await prisma.product.update({ where: { id: p.id }, data: { imageUrls: p.imageUrls, description: p.description } })
+    }
   }
+  await prisma.paymentProof.updateMany({
+    where: { imageUrl: { contains: 'images.unsplash.com' } },
+    data: { imageUrl: '/images/products/buket-mawar-merah-wisuda-elegan.jpg' },
+  })
 
   // ===== Pesanan contoh (Bab 9) =====
   const mawar = SEED_PRODUCTS.find((p) => p.id === 'prd_mawar_merah_wisuda')!
