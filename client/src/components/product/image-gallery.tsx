@@ -68,11 +68,11 @@ export function ImageGallery({ images, alt, dimmed }: { images: string[]; alt: s
               aria-label={`Lihat foto ${i + 1}`}
               onClick={() => setActive(i)}
               className={cn(
-                'size-16 overflow-hidden rounded-xl border-2 transition-all duration-200 md:size-20',
+                'size-16 overflow-hidden rounded-xl border-2 bg-surface-container transition-all duration-200 md:size-20',
                 i === active ? 'border-secondary' : 'border-transparent opacity-70 hover:opacity-100',
               )}
             >
-              <img src={imageUrl(src, 160)} alt="" className="size-full object-cover" loading="lazy" />
+              <img src={imageUrl(src, 160, false)} alt="" className="size-full object-contain" loading="lazy" />
             </button>
           ))}
         </div>

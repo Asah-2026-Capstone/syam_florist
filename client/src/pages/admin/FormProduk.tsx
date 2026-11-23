@@ -227,8 +227,8 @@ function ProductForm({ product }: { product?: Product & { orderCount: number } }
             {values.imageUrls.length > 0 && (
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label="Gambar tersimpan">
                 {values.imageUrls.map((url, i) => (
-                  <li key={url.slice(-48) + i} className="relative aspect-square overflow-hidden rounded-xl border border-outline-variant">
-                    <img src={imageUrl(url, 320)} alt={`Gambar produk ${i + 1}`} loading="lazy" decoding="async" className="size-full object-cover" />
+                  <li key={url.slice(-48) + i} className="relative aspect-square overflow-hidden rounded-xl border border-outline-variant bg-surface-container">
+                    <img src={imageUrl(url, 320, false)} alt={`Gambar produk ${i + 1}`} loading="lazy" decoding="async" className="size-full object-contain" />
                     {i === 0 ? (
                       <span className="absolute left-1 top-1 rounded-full bg-primary px-2 py-0.5 text-label-md text-on-primary">Sampul</span>
                     ) : (

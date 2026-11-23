@@ -3,7 +3,8 @@ import { unsplash } from './images'
 import type { Category } from './types'
 
 export const CATEGORY_MEDIA: Record<Category, { image: string; caption: string }> = {
-  BUKET_MAWAR: { image: unsplash('1494972308805-463bc619d34e'), caption: 'Wisuda & ulang tahun' },
+  // Foto asli toko (sama dengan produk Buket Mawar Merah Wisuda Elegan)
+  BUKET_MAWAR: { image: '/images/products/buket-mawar-merah-wisuda-elegan.jpg', caption: 'Wisuda & ulang tahun' },
   BUKET_LILI: { image: unsplash('1523694576729-dc99e9c0f9b4'), caption: 'Sidang & hadiah' },
   BUKET_UANG: { image: unsplash('1567696153798-9111f9cd3d0d'), caption: 'Pernikahan & kado' },
   KARANGAN_PAPAN: { image: unsplash('1455659817273-f96807779a8a'), caption: 'Ucapan selamat' },
