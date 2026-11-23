@@ -75,7 +75,7 @@ async function main() {
     await prisma.paymentProof.create({
       data: {
         orderId: nadia.id,
-        imageUrl: 'https://images.unsplash.com/photo-1455659817273-f96807779a8a',
+        imageUrl: '/images/products/buket-mawar-merah-wisuda-elegan.jpg',
         amount: 175000,
         transferAt: date('2026-06-12'),
         createdAt: new Date('2026-06-12T12:10:00+07:00'),
@@ -120,7 +120,7 @@ async function main() {
       code: 'SF-260614-N2RX',
       type: 'PRODUK',
       source: 'MANUAL',
-      productId: 'prd_lili_campur',
+      // Produk aslinya sudah dihapus dari katalog; nama produk tetap tersimpan di snapshot
       productNameSnapshot: 'Buket Lili Campur',
       quantity: 1,
       unitPrice: 250000,

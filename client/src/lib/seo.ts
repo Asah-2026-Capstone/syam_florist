@@ -5,7 +5,8 @@ import { useEffect } from 'react'
 import pages from './seo-pages.json'
 
 export const SITE_NAME = 'Syam Florist Depok'
-export const DEFAULT_OG_IMAGE = 'https://images.unsplash.com/photo-1563241527-3004b7be0ffd?w=1200&h=630&fit=crop&q=75&auto=format'
+// Foto asli toko; path relatif diubah menjadi URL lengkap saat dipasang di meta og:image
+export const DEFAULT_OG_IMAGE = '/images/products/buket-mawar-merah-wisuda-elegan.jpg'
 
 export type StaticPage = keyof typeof pages
 
@@ -76,7 +77,8 @@ export function useSeo(opts: SeoOptions) {
     setMeta('property', 'og:title', fullTitle)
     setMeta('property', 'og:description', description)
     setMeta('property', 'og:url', url)
-    setMeta('property', 'og:image', image ?? DEFAULT_OG_IMAGE)
+    const ogImage = image ?? DEFAULT_OG_IMAGE
+    setMeta('property', 'og:image', ogImage.startsWith('/') ? `${siteUrl()}${ogImage}` : ogImage)
     setMeta('name', 'twitter:card', 'summary_large_image')
     setCanonical(noindex ? undefined : url)
     setJsonLd(jsonLd)

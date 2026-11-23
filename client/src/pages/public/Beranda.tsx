@@ -14,12 +14,13 @@ import { useStaticSeo } from '@/lib/seo'
 import { useWaLink } from '@/hooks/use-shop'
 import { CATEGORY_MEDIA } from '@/lib/category-media'
 import { formatDate } from '@/lib/format'
-import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
+import { imageSrcSet, imageUrl } from '@/lib/images'
 import { CATEGORY_LABEL } from '@/lib/labels'
 import { CATEGORIES } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const HERO_IMAGE = unsplash('1563241527-3004b7be0ffd')
+// Foto asli toko
+const HERO_IMAGE = '/images/products/buket-mawar-merah-wisuda-elegan.jpg'
 
 const STEPS = [
   { title: 'Pilih buket', text: 'Pilih dari katalog, atau rancang sendiri bunga, warna, dan bentuknya lewat pesanan custom.' },

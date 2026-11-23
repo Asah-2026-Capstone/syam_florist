@@ -9,7 +9,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 const pages = JSON.parse(fs.readFileSync(path.join(root, 'src/lib/seo-pages.json'), 'utf8'))
 const site = (process.env.VITE_SITE_URL ?? '').replace(/\/$/, '')
-const OG_IMAGE = 'https://images.unsplash.com/photo-1563241527-3004b7be0ffd?w=1200&h=630&fit=crop&q=75&auto=format'
+// Foto asli toko di public/images/products
+const OG_IMAGE = `${site}/images/products/buket-mawar-merah-wisuda-elegan.jpg`
 const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
