@@ -5,6 +5,9 @@ import { Providers } from './app/providers'
 import { router } from './app/router'
 import './styles/globals.css'
 
+// Menandai JS sudah jalan, supaya elemen [data-reveal] boleh disembunyikan dulu sebelum animasi
+document.documentElement.classList.add('reveal-ready')
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Providers>

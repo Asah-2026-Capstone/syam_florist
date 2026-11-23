@@ -4,6 +4,7 @@ import { AvailabilityBadge } from '@/components/shared/status-badge'
 import { Price } from '@/components/shared/misc'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { revealProps, useReveal } from '@/hooks/use-reveal'
 import { CATEGORY_LABEL, OCCASION_LABEL } from '@/lib/labels'
 import type { Product } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -19,8 +20,12 @@ interface ProductCardProps {
 
 export function ProductCard({ product, index = 0, showOrderButton = true, eager, className }: ProductCardProps) {
   const soldOut = !product.isAvailable
+  const [revealRef, shown] = useReveal<HTMLElement>()
   return (
     <article
+      ref={revealRef}
+      // Berurutan per baris (maks 4 kolom), supaya kartu ke-20 tidak menunggu lama
+      {...revealProps(shown, (index % 4) * 70)}
       className={cn(
         'group relative flex flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-surface-container-lowest shadow-card transition-[box-shadow,transform] duration-300 ease-standard hover:-translate-y-1 hover:shadow-card-hover',
         className,

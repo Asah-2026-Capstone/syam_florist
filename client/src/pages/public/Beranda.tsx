@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, Clock, MapPin, Palette, Sparkles, Star } from 'lucide-react'
 import { LeafSprig } from '@/components/shared/botanical'
 import { BrandSeal, Eyebrow, WhatsappIcon } from '@/components/shared/misc'
+import { PetalFall, prefersReducedMotion } from '@/components/shared/petal-fall'
+import { Reveal } from '@/components/shared/reveal'
 import { ShopMap } from '@/components/shared/shop-map'
 import { EmptyState, ErrorState } from '@/components/shared/states'
 import { ProductCard, ProductCardSkeleton } from '@/components/product/product-card'
@@ -30,9 +32,12 @@ const STEPS = [
 const QUICK_QUESTIONS = ['Bunga untuk wisuda', 'Bunga untuk sidang skripsi', 'Hadiah ulang tahun ibu', 'Ucapan grand opening']
 
 function Hero() {
+  // Kelopak jatuh setiap kali Beranda dibuka (kecuali pengguna memilih kurangi gerakan)
+  const [petals] = React.useState(() => !prefersReducedMotion())
   return (
     <section className="damask relative overflow-hidden bg-primary text-on-primary">
-      <div className="container-page grid items-center gap-12 pb-16 pt-10 md:pb-20 md:pt-14 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:pb-24 lg:pt-16">
+      {petals && <PetalFall count={8} slow={1.7} opacity={0.65} startDelay={700} />}
+      <div className="container-page relative z-[1] grid items-center gap-12 pb-16 pt-10 md:pb-20 md:pt-14 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:pb-24 lg:pt-16">
         <div className="flex flex-col gap-6">
           <Eyebrow light className="animate-rise-in">
             Florist di Cimanggis, Depok
@@ -96,7 +101,7 @@ function Hero() {
 
 function SectionTitle({ eyebrow, title, id, action, className }: { eyebrow: string; title: string; id: string; action?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('mb-8 flex flex-wrap items-end justify-between gap-4', className)}>
+    <Reveal className={cn('mb-8 flex flex-wrap items-end justify-between gap-4', className)}>
       <div className="flex max-w-2xl flex-col gap-2">
         <Eyebrow>{eyebrow}</Eyebrow>
         <h2 id={id} className="font-display text-headline-lg md:text-display-md">
@@ -104,7 +109,7 @@ function SectionTitle({ eyebrow, title, id, action, className }: { eyebrow: stri
         </h2>
       </div>
       {action}
-    </div>
+    </Reveal>
   )
 }
 
@@ -113,8 +118,8 @@ function Categories() {
     <section className="container-page py-space-2xl" aria-labelledby="kategori-title">
       <SectionTitle eyebrow="Kategori" id="kategori-title" title="Cari sesuai kebutuhan" />
       <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:grid-cols-6">
-        {CATEGORIES.map((category) => (
-          <li key={category}>
+        {CATEGORIES.map((category, i) => (
+          <Reveal as="li" key={category} delay={i * 60}>
             <Link to={`/katalog?kategori=${category}`} className="group flex flex-col gap-3 rounded-arch">
               <span className="arch-frame block border border-gold/50 bg-surface-container p-1.5 transition-colors duration-300 group-hover:border-gold">
                 <ProductImage
@@ -131,7 +136,7 @@ function Categories() {
                 <span className="block text-body-sm text-on-surface-variant">{CATEGORY_MEDIA[category].caption}</span>
               </span>
             </Link>
-          </li>
+          </Reveal>
         ))}
       </ul>
     </section>
@@ -209,7 +214,7 @@ function Reviews() {
   return (
     <section className="container-page py-space-2xl" aria-labelledby="ulasan-title">
       <div className="grid gap-10 lg:grid-cols-[320px_1fr] lg:gap-14">
-        <div className="flex flex-col gap-5 lg:sticky lg:top-28 lg:self-start">
+        <Reveal className="flex flex-col gap-5 lg:sticky lg:top-28 lg:self-start">
           <div className="flex flex-col gap-2">
             <Eyebrow>Ulasan pelanggan</Eyebrow>
             <h2 id="ulasan-title" className="font-display text-headline-lg md:text-display-md">
@@ -234,7 +239,7 @@ function Reviews() {
             </Link>
             .
           </p>
-        </div>
+        </Reveal>
 
         {reviews.isPending ? (
           <div className="grid gap-4 md:grid-cols-2">
@@ -257,8 +262,10 @@ function Reviews() {
         ) : (
           <ul className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0">
             {data.items.slice(0, 6).map((r, i) => (
-              <li
+              <Reveal
+                as="li"
                 key={r.id}
+                delay={(i % 3) * 80}
                 className={cn(
                   'relative flex w-[85%] shrink-0 snap-start flex-col gap-4 rounded-[1.5rem] border border-gold/30 bg-surface-container-lowest p-6 md:w-auto',
                   i % 3 === 0 && 'md:col-span-2',
@@ -280,7 +287,7 @@ function Reviews() {
                     <span className="text-body-sm text-on-surface-variant">{formatDate(r.createdAt.slice(0, 10))}</span>
                   </span>
                 </footer>
-              </li>
+              </Reveal>
             ))}
           </ul>
         )}
@@ -293,16 +300,16 @@ function HowToOrder() {
   return (
     <section className="damask relative overflow-hidden bg-primary py-space-2xl text-on-primary" aria-labelledby="cara-title">
       <div className="container-page">
-        <div className="mb-10 flex max-w-2xl flex-col gap-2">
+        <Reveal className="mb-10 flex max-w-2xl flex-col gap-2">
           <Eyebrow light>Cara pemesanan</Eyebrow>
           <h2 id="cara-title" className="font-display text-headline-lg text-on-primary md:text-display-md">
             Tiga langkah sampai bunga di tangan
           </h2>
-        </div>
+        </Reveal>
         <ol className="relative grid gap-10 md:grid-cols-3 md:gap-8">
           <span className="absolute left-7 right-7 top-7 hidden h-px bg-gold-light/40 md:block" aria-hidden="true" />
           {STEPS.map(({ title, text }, i) => (
-            <li key={title} className="relative flex gap-5 md:flex-col">
+            <Reveal as="li" key={title} delay={i * 120} className="relative flex gap-5 md:flex-col">
               <span className="relative flex size-14 shrink-0 items-center justify-center rounded-full border border-gold-light/70 bg-primary font-display text-[30px] italic text-gold-light">
                 {i + 1}
               </span>
@@ -310,17 +317,17 @@ function HowToOrder() {
                 <h3 className="font-display text-headline-md text-on-primary">{title}</h3>
                 <p className="max-w-xs text-body-md text-on-primary/75">{text}</p>
               </div>
-            </li>
+            </Reveal>
           ))}
         </ol>
-        <div className="mt-12 flex flex-col gap-3 sm:flex-row">
+        <Reveal delay={360} className="mt-12 flex flex-col gap-3 sm:flex-row">
           <Button asChild variant="gold" size="lg">
             <Link to="/pesan">Mulai Pesan</Link>
           </Button>
           <Button asChild variant="outline-light" size="lg">
             <Link to="/cek-pesanan">Cek Status Pesanan</Link>
           </Button>
-        </div>
+        </Reveal>
       </div>
     </section>
   )
@@ -329,7 +336,7 @@ function HowToOrder() {
 function AiCallout() {
   return (
     <section className="container-page py-space-2xl" aria-labelledby="ai-title">
-      <div className="relative grid items-center gap-8 overflow-hidden rounded-[2rem] border border-gold/40 bg-surface-container-lowest p-6 md:grid-cols-[1fr_auto] md:p-12">
+      <Reveal className="relative grid items-center gap-8 overflow-hidden rounded-[2rem] border border-gold/40 bg-surface-container-lowest p-6 md:grid-cols-[1fr_auto] md:p-12">
         <LeafSprig className="pointer-events-none absolute -right-6 -top-6 h-64 text-gold/25 md:h-80" />
         <div className="relative flex max-w-2xl flex-col gap-4">
           <Eyebrow>Rekomendasi AI</Eyebrow>
@@ -359,7 +366,7 @@ function AiCallout() {
             Coba Rekomendasi AI
           </Link>
         </Button>
-      </div>
+      </Reveal>
     </section>
   )
 }
@@ -370,7 +377,7 @@ function Visit() {
   return (
     <section className="container-page pb-space-2xl" aria-labelledby="kunjungi-title">
       <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center lg:gap-14">
-        <div className="flex flex-col gap-5">
+        <Reveal className="flex flex-col gap-5">
           <Eyebrow>Kunjungi toko</Eyebrow>
           <h2 id="kunjungi-title" className="font-display text-headline-lg md:text-display-md">
             Lihat bunganya langsung di Cimanggis
@@ -400,8 +407,10 @@ function Visit() {
               <Link to="/kontak">Kontak & Jam Buka</Link>
             </Button>
           </div>
-        </div>
-        <ShopMap frameClassName="aspect-[4/3] lg:aspect-[16/10]" />
+        </Reveal>
+        <Reveal delay={120}>
+          <ShopMap frameClassName="aspect-[4/3] lg:aspect-[16/10]" />
+        </Reveal>
       </div>
     </section>
   )

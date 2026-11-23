@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { HandHeart, Leaf, MapPin, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/shared/misc'
+import { Reveal } from '@/components/shared/reveal'
 import { Button } from '@/components/ui/button'
 import { useStaticSeo } from '@/lib/seo'
 import { SHOP_INFO } from '@/lib/shop-info'
@@ -54,7 +55,7 @@ export default function Tentang() {
             “Setiap buket membawa cerita. Tugas kami memastikan ceritanya tersampaikan dengan indah.”
           </p>
         </div>
-        <div className="overflow-hidden rounded-[1.75rem] border border-outline-variant bg-surface-container-lowest p-2 shadow-card">
+        <Reveal delay={120} className="overflow-hidden rounded-[1.75rem] border border-outline-variant bg-surface-container-lowest p-2 shadow-card">
           <img
             src={imageUrl(STORY_IMAGE, 720)}
             srcSet={imageSrcSet(STORY_IMAGE)}
@@ -63,31 +64,32 @@ export default function Tentang() {
             className="aspect-[4/5] w-full rounded-[1.4rem] object-cover sm:aspect-[4/3] lg:aspect-[4/5]"
             loading="lazy"
           />
-        </div>
+        </Reveal>
       </section>
 
       <section className="mt-space-xl" aria-labelledby="nilai-title">
-        <h2 id="nilai-title" className="font-display text-headline-md">
+        <Reveal as="h2" id="nilai-title" className="font-display text-headline-md">
           Yang kami pegang
-        </h2>
+        </Reveal>
         <ul className="mt-5 grid gap-4 md:grid-cols-3">
           {VALUES.map(({ icon: Icon, title, text }, i) => (
-            <li
+            <Reveal
+              as="li"
               key={title}
-              className="flex animate-fade-up flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-6 shadow-sm"
-              style={{ animationDelay: `${i * 80}ms` }}
+              delay={i * 90}
+              className="flex flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-6 shadow-sm"
             >
               <span className="flex size-11 items-center justify-center rounded-xl bg-secondary-fixed text-secondary">
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               <h3 className="font-display text-headline-sm">{title}</h3>
               <p className="text-body-md text-on-surface-variant">{text}</p>
-            </li>
+            </Reveal>
           ))}
         </ul>
       </section>
 
-      <section className="mt-space-xl rounded-[1.75rem] bg-surface-container-low/80 p-6 md:p-10" aria-labelledby="area-title">
+      <Reveal as="section" className="mt-space-xl rounded-[1.75rem] bg-surface-container-low/80 p-6 md:p-10" aria-labelledby="area-title">
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <h2 id="area-title" className="flex items-center gap-2 font-display text-headline-md">
@@ -109,7 +111,7 @@ export default function Tentang() {
             </li>
           ))}
         </ul>
-      </section>
+      </Reveal>
     </div>
   )
 }

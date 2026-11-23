@@ -11,13 +11,14 @@ import { SHOP_INFO } from '@/lib/shop-info'
 import { cn } from '@/lib/utils'
 
 const NAV = [
+  { to: '/', label: 'Beranda' },
   { to: '/katalog', label: 'Katalog' },
   { to: '/rekomendasi', label: 'Rekomendasi AI' },
   { to: '/pesan', label: 'Pesan' },
   { to: '/cek-pesanan', label: 'Cek Pesanan' },
 ]
 
-const MOBILE_NAV = [{ to: '/', label: 'Beranda' }, ...NAV, { to: '/tentang', label: 'Tentang Kami' }, { to: '/kontak', label: 'Kontak & Lokasi' }]
+const MOBILE_NAV = [...NAV, { to: '/tentang', label: 'Tentang Kami' }, { to: '/kontak', label: 'Kontak & Lokasi' }]
 
 
 function Header() {
@@ -29,12 +30,13 @@ function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-gold/30 bg-background/90 shadow-header backdrop-blur-md">
       <div className="container-page flex h-16 items-center justify-between gap-4 md:h-20">
-        <Logo />
+        <Logo to={null} />
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Menu utama">
           {NAV.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
+              end={item.to === '/'}
               className={({ isActive }) =>
                 cn(
                   'relative flex h-11 items-center px-4 text-label-lg transition-colors duration-200 after:absolute after:inset-x-4 after:bottom-1.5 after:h-px after:origin-left after:bg-gold after:transition-transform after:duration-300 after:ease-standard hover:text-primary hover:after:scale-x-100',
@@ -107,7 +109,7 @@ function Footer() {
       <LeafSprig className="pointer-events-none absolute -right-6 -top-4 h-56 text-gold-light/15" />
       <div className="container-page relative grid gap-8 py-12 md:grid-cols-[1.4fr_1fr_1fr] md:py-14">
         <div className="flex flex-col gap-4">
-          <Logo light />
+          <Logo light to={null} />
           <p className="max-w-sm text-body-md text-on-primary/80">
             Toko buket bunga di Depok untuk wisuda, sidang, pernikahan, ulang tahun, duka cita, dan pembukaan usaha.
             Dirangkai segar setiap hari.
@@ -184,6 +186,7 @@ function FloatingOrderButton() {
 }
 
 export function PublicLayout() {
+  const { pathname } = useLocation()
   return (
     <div className="flex min-h-screen flex-col">
       <a
@@ -194,7 +197,10 @@ export function PublicLayout() {
       </a>
       <Header />
       <main id="konten" className="flex-1 pb-24 md:pb-0">
-        <Outlet />
+        {/* key = pathname: animasi masuk diputar ulang setiap pindah halaman */}
+        <div key={pathname} className="page-enter">
+          <Outlet />
+        </div>
       </main>
       <Footer />
       <FloatingOrderButton />

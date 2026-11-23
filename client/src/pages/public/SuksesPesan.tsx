@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
 import { Banknote, CheckCircle2, Clock, FileCheck2, Hourglass, PackageSearch, Upload } from 'lucide-react'
 import { PROOF_UPLOAD_MINUTES } from '@shared/order-rules'
+import { AnimatedCheck, PetalFall, useCelebrateOnce } from '@/components/order/celebration'
 import { OrderDetailsList } from '@/components/order/order-details-list'
 import { Field } from '@/components/shared/field'
 import { ImageUpload } from '@/components/shared/image-upload'
@@ -26,6 +27,7 @@ import type { OrderSummary } from '@/lib/api/public'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { todayWib } from '@/lib/dates'
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { makeProofSchema, type ProofFormValues } from '@/lib/validation'
 
 function SummarySkeleton() {
@@ -239,6 +241,8 @@ export default function SuksesPesan() {
   const { kode = '' } = useParams()
   useSeo({ title: `Pesanan ${kode}`, noindex: true })
   const query = useOrderSummary(kode)
+  // Perayaan hanya untuk pesanan yang masih aktif, dan hanya pada kunjungan pertama
+  const celebrate = useCelebrateOnce(kode, !!query.data && query.data.order.orderStatus !== 'DIBATALKAN')
 
   if (query.isPending) return <SummarySkeleton />
   if (query.isError) {
@@ -276,28 +280,31 @@ export default function SuksesPesan() {
     <div className="container-page py-8 md:py-12">
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-6 lg:col-span-7">
-          <section className="relative flex animate-fade-up flex-col gap-4 overflow-hidden rounded-2xl bg-primary p-6 text-on-primary md:p-8" aria-labelledby="sukses-title">
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="size-8 text-primary-fixed" aria-hidden="true" />
-              <h1 id="sukses-title" className="font-display text-headline-md text-on-primary">
-                Pesanan Anda sudah kami terima
-              </h1>
-            </div>
-            <p className="text-body-md text-on-primary/85">
-              {summary.awaitingEstimate
-                ? 'Terima kasih! Kami akan segera menghitung harga pesanan custom Anda dan mengabarkannya lewat WhatsApp.'
-                : summary.proofDeadline
-                  ? `Terima kasih! Transfer DP lalu unggah buktinya dalam ${PROOF_UPLOAD_MINUTES} menit, kemudian kirim konfirmasi ke WhatsApp toko.`
-                  : 'Terima kasih! Status pesanan bisa Anda pantau di halaman ini atau di Cek Pesanan.'}
-            </p>
-            <div className="flex flex-wrap items-center gap-3 rounded-xl bg-on-primary/10 p-4">
-              <div className="min-w-0 flex-1">
-                <p className="text-label-md uppercase text-on-primary/75">Kode pesanan</p>
-                <p className="break-all font-body text-headline-sm font-bold tracking-wide text-on-primary sm:text-headline-md">{order.code}</p>
+          <section className="relative animate-fade-up overflow-hidden rounded-2xl bg-primary p-6 text-on-primary md:p-8" aria-labelledby="sukses-title">
+            {celebrate && <PetalFall />}
+            <div className="relative z-[1] flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <AnimatedCheck animate={celebrate} className="size-8 shrink-0 text-primary-fixed" />
+                <h1 id="sukses-title" className="font-display text-headline-md text-on-primary">
+                  Pesanan Anda sudah kami terima
+                </h1>
               </div>
-              <CopyButton text={order.code} label="Salin kode pesanan" toastText="Kode pesanan disalin" />
+              <p className="text-body-md text-on-primary/85">
+                {summary.awaitingEstimate
+                  ? 'Terima kasih! Kami akan segera menghitung harga pesanan custom Anda dan mengabarkannya lewat WhatsApp.'
+                  : summary.proofDeadline
+                    ? `Terima kasih! Transfer DP lalu unggah buktinya dalam ${PROOF_UPLOAD_MINUTES} menit, kemudian kirim konfirmasi ke WhatsApp toko.`
+                    : 'Terima kasih! Status pesanan bisa Anda pantau di halaman ini atau di Cek Pesanan.'}
+              </p>
+              <div className={cn('flex flex-wrap items-center gap-3 rounded-xl bg-on-primary/10 p-4', celebrate && 'gold-sheen [--sheen-delay:1300ms]')}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-label-md uppercase text-on-primary/75">Kode pesanan</p>
+                  <p className="break-all font-body text-headline-sm font-bold tracking-wide text-on-primary sm:text-headline-md">{order.code}</p>
+                </div>
+                <CopyButton text={order.code} label="Salin kode pesanan" toastText="Kode pesanan disalin" />
+              </div>
+              <p className="text-body-sm text-on-primary/75">Simpan kode ini untuk mengecek status pesanan.</p>
             </div>
-            <p className="text-body-sm text-on-primary/75">Simpan kode ini untuk mengecek status pesanan.</p>
           </section>
 
           <Card>

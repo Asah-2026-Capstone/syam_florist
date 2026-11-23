@@ -24,13 +24,25 @@ export function BrandSeal({ className, eager, size = 48, alt = '' }: { className
   )
 }
 
-export function Logo({ to = '/', className, light = false }: { to?: string; className?: string; light?: boolean }) {
+/** `to={null}` = logo biasa, tidak bisa diklik (dipakai di navbar publik yang sudah punya menu Beranda). */
+export function Logo({ to = '/', className, light = false }: { to?: string | null; className?: string; light?: boolean }) {
+  const wordmark = (
+    <span className={cn('font-display text-[26px] font-semibold leading-none tracking-tight', light ? 'text-on-primary' : 'text-primary')}>
+      Syam Florist
+    </span>
+  )
+  if (to === null) {
+    return (
+      <span className={cn('inline-flex min-h-11 select-none items-center gap-2.5', className)}>
+        <BrandSeal eager />
+        {wordmark}
+      </span>
+    )
+  }
   return (
     <Link to={to} className={cn('group inline-flex min-h-11 items-center gap-2.5 rounded-lg', className)} aria-label="Syam Florist, ke beranda">
       <BrandSeal eager className="transition-transform duration-700 ease-standard group-hover:rotate-[20deg]" />
-      <span className={cn('font-display text-[26px] font-semibold leading-none tracking-tight', light ? 'text-on-primary' : 'text-primary')}>
-        Syam Florist
-      </span>
+      {wordmark}
     </Link>
   )
 }
