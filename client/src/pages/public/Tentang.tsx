@@ -5,7 +5,7 @@ import { Reveal } from '@/components/shared/reveal'
 import { Button } from '@/components/ui/button'
 import { useStaticSeo } from '@/lib/seo'
 import { SHOP_INFO } from '@/lib/shop-info'
-import { imageSrcSet, imageUrl, unsplash } from '@/lib/images'
+import { imageSrcSet, imageUrl } from '@/lib/images'
 
 const VALUES = [
   {
@@ -25,7 +25,8 @@ const VALUES = [
   },
 ]
 
-const STORY_IMAGE = unsplash('1487530811176-3780de880c2d')
+// Foto asli toko
+const STORY_IMAGE = '/images/products/standing-flower-bunga-berdiri-bernuansa-maroon.jpg'
 
 export default function Tentang() {
   useStaticSeo('/tentang')
