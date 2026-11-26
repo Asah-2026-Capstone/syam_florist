@@ -12,6 +12,7 @@ export const publicRouter = Router()
 publicRouter.get('/products', asyncHandler(pub.listProducts))
 publicRouter.get('/products/:slug', asyncHandler(pub.getProduct))
 publicRouter.get('/settings', asyncHandler(pub.getSettings))
+publicRouter.get('/custom/options', asyncHandler(pub.customOptions))
 publicRouter.get('/reviews', asyncHandler(reviews.listReviews))
 publicRouter.get('/sitemap.xml', asyncHandler(seo.sitemap))
 

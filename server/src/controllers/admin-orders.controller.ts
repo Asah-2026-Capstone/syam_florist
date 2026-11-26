@@ -3,16 +3,23 @@ import type { Prisma, PaymentStatus as DbPaymentStatus } from '@prisma/client'
 import type { AdminOrderDetail, DashboardData, Paginated, AdminOrderRow } from '@shared/api-types'
 import { addDays, todayWib } from '@shared/dates'
 import { formatRupiah } from '@shared/format'
-import { checkOrderTransition, checkPaymentTransition, orderLines } from '@shared/order-rules'
+import { isOutsideEstimate } from '@shared/custom-estimate'
+import { checkOrderTransition, checkPaymentTransition, orderLines, proofUploadDeadline } from '@shared/order-rules'
 import { normalizeWhatsapp } from '@shared/phone'
 import { TIME_SLOTS } from '@shared/dates'
 import { AppError, parse } from '../lib/errors'
 import { ok } from '../lib/http'
 import { prisma } from '../lib/prisma'
-import { dateOnlyToDb, toLog, toOrder, toProof, toWaLog, wibDayStart } from '../lib/serialize'
-import { expireUnpaidOrders, flagInclude, flagsFor, itemsInclude, toAdminRow, withUniqueCode } from '../services/order.service'
+import { customItemsInclude, dateOnlyToDb, toLog, toOrder, toProof, toWaLog, wibDayStart } from '../lib/serialize'
+import { catalogSubtotal, estimateTotal, expireUnpaidOrders, flagInclude, flagsFor, itemsInclude, toAdminRow, withUniqueCode } from '../services/order.service'
 import { getShopSetting } from '../services/setting.service'
-import { manualSummaryCustomer, orderStatusCustomer, paymentStatusCustomer } from '../services/wa-messages'
+import {
+  customPriceCustomer,
+  manualSummaryCustomer,
+  orderStatusCustomer,
+  paymentStatusCustomer,
+  shippingFeeCustomer,
+} from '../services/wa-messages'
 import { deliverWhatsapp, queueWhatsapp, type WaMessage } from '../services/whatsapp.service'
 import {
   adminNoteSchema,
@@ -21,14 +28,15 @@ import {
   manualTransactionSchema,
   orderStatusSchema,
   paymentStatusSchema,
+  shippingFeeSchema,
 } from '../validators'
 
 type Tx = Prisma.TransactionClient
 
-/** soldCount bertambah saat pesanan mencapai DP/Lunas, berkurang bila kembali ke Menunggu Pembayaran */
+/** soldCount bertambah saat pesanan mencapai DP/Lunas, berkurang bila kembali ke status belum bayar */
 async function adjustSoldCount(tx: Tx, orderId: string, from: DbPaymentStatus, to: DbPaymentStatus) {
-  const wasSold = from !== 'MENUNGGU_PEMBAYARAN'
-  const isSold = to !== 'MENUNGGU_PEMBAYARAN'
+  const wasSold = from === 'DP' || from === 'LUNAS'
+  const isSold = to === 'DP' || to === 'LUNAS'
   if (wasSold === isSold) return
   const order = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { items: true } })
   for (const line of orderLines(order)) {
@@ -52,8 +60,9 @@ export async function dashboard(_req: Request, res: Response) {
   const monthStart = wibDayStart(`${today.slice(0, 7)}-01`)
   const notCancelled = { orderStatus: { not: 'DIBATALKAN' as const } }
 
-  const [ordersToday, awaitingPayment, revenue, newOrders, proofCandidates, recent] = await Promise.all([
+  const [ordersToday, awaitingPrice, awaitingPayment, revenue, newOrders, proofCandidates, recent] = await Promise.all([
     prisma.order.count({ where: { ...notCancelled, createdAt: { gte: todayStart } } }),
+    prisma.order.count({ where: { ...notCancelled, paymentStatus: 'MENUNGGU_HARGA' } }),
     prisma.order.count({ where: { ...notCancelled, source: 'ONLINE', paymentStatus: 'MENUNGGU_PEMBAYARAN' } }),
     prisma.order.aggregate({
       _sum: { amountPaid: true },
@@ -66,13 +75,22 @@ export async function dashboard(_req: Request, res: Response) {
     }),
     prisma.order.findMany({ orderBy: { createdAt: 'desc' }, take: 6, include: flagInclude }),
   ])
+  // Pesanan custom yang menunggu harga tidak pernah batal otomatis, jadi ditampilkan paling atas (terlama dulu)
+  const awaitingPriceOrders = await prisma.order.findMany({
+    where: { ...notCancelled, paymentStatus: 'MENUNGGU_HARGA' },
+    orderBy: { createdAt: 'asc' },
+    take: 10,
+    include: flagInclude,
+  })
 
   const data: DashboardData = {
     ordersToday,
+    awaitingPrice,
     awaitingPayment,
     revenueThisMonth: revenue._sum.amountPaid ?? 0,
     awaitingVerification: proofCandidates.filter((o) => flagsFor(o).awaitingVerification).length,
     newOrders,
+    awaitingPriceOrders: awaitingPriceOrders.map(toAdminRow),
     recentOrders: recent.map(toAdminRow),
   }
   ok(res, data)
@@ -141,6 +159,7 @@ async function loadDetail(id: string): Promise<AdminOrderDetail> {
     include: {
       product: { select: { id: true, name: true, slug: true, imageUrls: true } },
       items: itemsInclude,
+      customItems: customItemsInclude,
       paymentProofs: { orderBy: { createdAt: 'desc' } },
       statusLogs: { orderBy: { createdAt: 'desc' } },
       waLogs: { orderBy: { createdAt: 'desc' } },
@@ -153,6 +172,7 @@ async function loadDetail(id: string): Promise<AdminOrderDetail> {
     ...toOrder(rest),
     ...flagsFor(order),
     dpPercent: setting.dpPercent,
+    estimate: estimateTotal(order.customItems, order.items),
     product,
     paymentProofs: paymentProofs.map(toProof),
     statusLogs: statusLogs.map(toLog),
@@ -189,7 +209,8 @@ export async function updatePaymentStatus(req: Request, res: Response) {
       }
     }
     await adjustSoldCount(tx, id, order.paymentStatus, input.to)
-    const next = await tx.order.update({ where: { id }, data: { paymentStatus: input.to, amountPaid } })
+    // Status diatur admin secara manual: hitung mundur pembatalan otomatis tidak berlaku lagi
+    const next = await tx.order.update({ where: { id }, data: { paymentStatus: input.to, amountPaid, paymentDeadline: null } })
     await tx.orderStatusLog.create({
       data: { orderId: id, fromValue: order.paymentStatus, toValue: input.to, actor, reason: input.reason ?? null },
     })
@@ -222,7 +243,15 @@ export async function updateOrderStatus(req: Request, res: Response) {
         data: { orderId: id, fromValue: order.paymentStatus, toValue: 'LUNAS', actor, reason: 'Pelunasan di tempat' },
       })
     }
-    const next = await tx.order.update({ where: { id }, data: { orderStatus: input.to } })
+    const next = await tx.order.update({
+      where: { id },
+      data: {
+        orderStatus: input.to,
+        paymentDeadline: null,
+        // Alasan batal tersimpan untuk laporan; dikosongkan lagi bila pesanan dibuka kembali
+        cancelReason: input.to === 'DIBATALKAN' ? (input.cancelReason ?? 'DIBATALKAN_ADMIN') : null,
+      },
+    })
     await tx.orderStatusLog.create({
       data: { orderId: id, fromValue: order.orderStatus, toValue: input.to, actor, reason: input.reason ?? null },
     })
@@ -232,18 +261,102 @@ export async function updateOrderStatus(req: Request, res: Response) {
   ok(res, await loadDetail(id))
 }
 
-// PATCH /api/admin/orders/:id/custom-price
+// PATCH /api/admin/orders/:id/custom-price — Kirim Harga Final (hanya saat Menunggu Harga)
 export async function updateCustomPrice(req: Request, res: Response) {
   const id = idParam(req)
-  const { price } = parse(customPriceSchema, req.body)
-  const order = await prisma.order.findUnique({ where: { id } })
-  if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
-  if (order.type !== 'CUSTOM') throw new AppError('FORBIDDEN', 'Harga final hanya untuk pesanan custom.')
-  if (order.orderStatus === 'DIBATALKAN') throw new AppError('FORBIDDEN', 'Pesanan sudah dibatalkan.')
-  if (price < order.amountPaid) {
-    throw new AppError('VALIDATION_ERROR', `Harga final tidak boleh lebih kecil dari yang sudah dibayar (${formatRupiah(order.amountPaid)}).`)
-  }
-  await prisma.order.update({ where: { id }, data: { unitPrice: price, totalPrice: price } })
+  const input = parse(customPriceSchema, req.body)
+  const actor = req.admin!.name
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, include: { customItems: true, items: true } })
+    if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
+    if (order.type !== 'CUSTOM') throw new AppError('FORBIDDEN', 'Harga final hanya untuk pesanan custom.')
+    if (order.orderStatus === 'DIBATALKAN') throw new AppError('FORBIDDEN', 'Pesanan sudah dibatalkan.')
+    if (order.paymentStatus !== 'MENUNGGU_HARGA') {
+      throw new AppError(
+        'INVALID_STATUS_TRANSITION',
+        'Harga final sudah dikirim. Bila ada perubahan, batalkan pesanan lalu minta pelanggan membuat pesanan baru.',
+      )
+    }
+
+    // Setiap item custom wajib diberi harga tepat satu kali
+    const ids = input.items.map((i) => i.id)
+    const known = new Set(order.customItems.map((c) => c.id))
+    if (ids.length !== new Set(ids).size || ids.length !== known.size || ids.some((i) => !known.has(i))) {
+      throw new AppError('VALIDATION_ERROR', 'Isi harga final untuk setiap rangkaian custom di pesanan ini.', { items: 'Daftar rangkaian tidak sesuai.' })
+    }
+
+    const fields: Record<string, string> = {}
+    input.items.forEach((line, index) => {
+      const item = order.customItems.find((c) => c.id === line.id)!
+      // Data lama tanpa perkiraan (0) tidak diperiksa rentangnya
+      if (item.estimateMax > 0 && isOutsideEstimate(line.finalPrice, { min: item.estimateMin, max: item.estimateMax }) && !line.note) {
+        fields[`items.${index}.note`] = 'Harga di luar perkiraan. Jelaskan alasannya untuk pelanggan.'
+      }
+    })
+    if (order.method === 'DIANTAR' && input.shippingFee === undefined) {
+      fields.shippingFee = 'Ongkir wajib diisi untuk pesanan yang diantar (isi 0 bila gratis).'
+    }
+    if (Object.keys(fields).length > 0) throw new AppError('VALIDATION_ERROR', Object.values(fields)[0], fields)
+
+    for (const line of input.items) {
+      await tx.customItem.update({ where: { id: line.id }, data: { finalPrice: line.finalPrice, adminNote: line.note ?? null } })
+    }
+    // Harga barang = produk katalog (sudah pasti) + harga final semua rangkaian custom
+    const customTotal = input.items.reduce((sum, i) => sum + i.finalPrice, 0)
+    const goods = catalogSubtotal(order.items) + customTotal
+    const shippingFee = order.method === 'DIANTAR' ? (input.shippingFee ?? 0) : 0
+    const now = new Date()
+    const next = await tx.order.update({
+      where: { id },
+      data: {
+        unitPrice: order.items.length === 0 && order.customItems.length === 1 ? customTotal : 0,
+        totalPrice: goods + shippingFee,
+        shippingFee,
+        paymentStatus: 'MENUNGGU_PEMBAYARAN',
+        priceSentAt: now,
+        paymentDeadline: proofUploadDeadline(now),
+      },
+      include: { customItems: true },
+    })
+    await tx.orderStatusLog.create({
+      data: { orderId: id, fromValue: 'MENUNGGU_HARGA', toValue: 'MENUNGGU_PEMBAYARAN', actor, reason: 'Harga final dikirim ke pelanggan' },
+    })
+    return next
+  })
+
+  const setting = await getShopSetting()
+  queueWhatsapp([customPriceCustomer(updated, updated.customItems, setting.dpPercent)])
+  ok(res, await loadDetail(id))
+}
+
+// PATCH /api/admin/orders/:id/shipping-fee — ongkir pesanan katalog yang diantar
+export async function updateShippingFee(req: Request, res: Response) {
+  const id = idParam(req)
+  const { shippingFee } = parse(shippingFeeSchema, req.body)
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { id } })
+    if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
+    if (order.method !== 'DIANTAR') throw new AppError('FORBIDDEN', 'Ongkir hanya untuk pesanan yang diantar.')
+    if (order.orderStatus === 'DIBATALKAN') throw new AppError('FORBIDDEN', 'Pesanan sudah dibatalkan.')
+    if (order.paymentStatus === 'MENUNGGU_HARGA') {
+      throw new AppError('FORBIDDEN', 'Ongkir pesanan custom diisi bersama harga final.')
+    }
+    if (order.paymentStatus === 'LUNAS') {
+      throw new AppError('FORBIDDEN', 'Pesanan sudah lunas. Ubah status pembayaran terlebih dahulu bila ongkir berubah.')
+    }
+    const totalPrice = order.totalPrice - order.shippingFee + shippingFee
+    if (order.paymentStatus === 'DP' && totalPrice <= order.amountPaid) {
+      throw new AppError('VALIDATION_ERROR', `Total setelah ongkir harus lebih besar dari DP yang sudah dibayar (${formatRupiah(order.amountPaid)}).`, {
+        shippingFee: 'Ongkir terlalu kecil.',
+      })
+    }
+    if (shippingFee === order.shippingFee) return null
+    return tx.order.update({ where: { id }, data: { shippingFee, totalPrice } })
+  })
+
+  if (updated && updated.source === 'ONLINE') queueWhatsapp([shippingFeeCustomer(updated)])
   ok(res, await loadDetail(id))
 }
 

@@ -139,9 +139,14 @@ function order(partial: Partial<Order>): Order {
     paymentStatus: 'MENUNGGU_PEMBAYARAN',
     orderStatus: 'MENUNGGU_KONFIRMASI',
     adminNote: null,
+    shippingFee: 0,
+    priceSentAt: null,
+    paymentDeadline: null,
+    cancelReason: null,
     createdAt: '2026-11-01T03:00:00Z',
     updatedAt: '2026-11-01T03:00:00Z',
     items: [],
+    customItems: [],
     ...partial,
   }
 }
@@ -231,15 +236,12 @@ describe('validasi form', () => {
     expect(schema.safeParse({ ...valid, items: [{ productId: 'p1', quantity: 1 }, { productId: 'p1', quantity: 1 }] }).success).toBe(false)
     expect(schema.safeParse({ ...valid, items: Array.from({ length: 11 }, (_, i) => ({ productId: `p${i}`, quantity: 1 })) }).success).toBe(false)
     // Pesanan custom tidak memeriksa baris produk
-    expect(
-      schema.safeParse({ ...valid, type: 'CUSTOM', items: [{ productId: '', quantity: 1 }], customBaseCategory: 'BUKET_MAWAR', customFlowerType: 'Mawar', customColor: 'Merah', pickupDate: '2026-11-03' }).success,
-    ).toBe(true)
+    // (pilihan rangkaian custom ada di draf wizard, bukan di form ini)
+    expect(schema.safeParse({ ...valid, type: 'CUSTOM', items: [{ productId: '', quantity: 1 }], pickupDate: '2026-11-03' }).success).toBe(true)
   })
   it('menolak tanggal hari ini, custom H+1, dan >60 hari', () => {
     expect(schema.safeParse({ ...valid, pickupDate: '2026-11-01' }).success).toBe(false)
-    expect(
-      schema.safeParse({ ...valid, type: 'CUSTOM', productId: undefined, customBaseCategory: 'BUKET_MAWAR', customFlowerType: 'Mawar', customColor: 'Merah', pickupDate: '2026-11-02' }).success,
-    ).toBe(false)
+    expect(schema.safeParse({ ...valid, type: 'CUSTOM', pickupDate: '2026-11-02' }).success).toBe(false)
     expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 61) }).success).toBe(false)
     expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 60) }).success).toBe(true)
   })

@@ -15,6 +15,10 @@
     "title": "Form Pemesanan | Syam Florist Depok",
     "description": "Pesan buket bunga siap jadi atau desain custom secara online. Pilih tanggal dan jam ambil, lalu bayar DP lewat transfer bank."
   },
+  "/pesan/custom": {
+    "title": "Pesan Rangkaian Custom | Syam Florist Depok",
+    "description": "Rancang buket, bunga meja, papan bunga, atau standing flower sesuai keinginan. Pilih bunga dan warna, lihat perkiraan harga, lalu kirim pesanan tanpa bayar dulu."
+  },
   "/tentang": {
     "title": "Tentang Kami | Syam Florist Depok",
     "description": "Kenali Syam Florist, toko bunga di Margonda Depok yang merangkai buket wisuda, sidang, pernikahan, dan dekorasi acara dengan bunga segar."

@@ -1,6 +1,11 @@
 // Label Bahasa Indonesia untuk setiap enum.
 import type {
+  CancelReason,
   Category,
+  CustomKind,
+  CustomSize,
+  MoneySource,
+  Wrapping,
   FulfillmentMethod,
   Occasion,
   OrderSource,
@@ -29,6 +34,7 @@ export const OCCASION_LABEL: Record<Occasion, string> = {
   SIDANG: 'Sidang',
   PERNIKAHAN: 'Pernikahan',
   ULANG_TAHUN: 'Ulang Tahun',
+  ANNIVERSARY: 'Anniversary',
   DUKA: 'Duka',
   GRAND_OPENING: 'Grand Opening',
   UMUM: 'Umum',
@@ -45,6 +51,7 @@ export const METHOD_LABEL: Record<FulfillmentMethod, string> = {
 }
 
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  MENUNGGU_HARGA: 'Menunggu Harga',
   MENUNGGU_PEMBAYARAN: 'Menunggu Pembayaran',
   DP: 'DP',
   LUNAS: 'Lunas',
@@ -68,11 +75,40 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   QRIS: 'QRIS',
 }
 
+export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
+  WAKTU_HABIS: 'Bukti bayar tidak diunggah tepat waktu',
+  DIBATALKAN_ADMIN: 'Dibatalkan admin',
+  HARGA_DITOLAK: 'Pelanggan tidak setuju dengan harga',
+  BUNGA_TIDAK_TERSEDIA: 'Bunga tidak tersedia',
+}
+
+export const CUSTOM_KIND_LABEL: Record<CustomKind, string> = {
+  BUKET: 'Buket bunga',
+  BUKET_UANG: 'Buket uang',
+  BUNGA_MEJA: 'Bunga meja',
+  PAPAN: 'Papan bunga',
+  STANDING: 'Standing flower',
+}
+
+export const CUSTOM_SIZE_LABEL: Record<CustomSize, string> = {
+  KECIL: 'Kecil',
+  SEDANG: 'Sedang',
+  BESAR: 'Besar',
+}
+
+export const WRAPPING_LABEL: Record<Wrapping, string> = {
+  KERTAS_KREM: 'Kertas krem',
+  KERTAS_PUTIH: 'Kertas putih',
+  SESUAI_REFERENSI: 'Sesuai foto referensi',
+  TERSERAH_FLORIST: 'Terserah florist',
+}
+
+export const MONEY_SOURCE_LABEL: Record<MoneySource, string> = {
+  PELANGGAN: 'Uang dari pelanggan',
+  TOKO: 'Disediakan toko',
+}
+
 /** Label nilai di riwayat status (enum pembayaran atau pesanan) */
 export function statusValueLabel(value: string) {
-  return (
-    PAYMENT_STATUS_LABEL[value as PaymentStatus] ??
-    ORDER_STATUS_LABEL[value as OrderStatus] ??
-    value
-  )
+  return PAYMENT_STATUS_LABEL[value as PaymentStatus] ?? ORDER_STATUS_LABEL[value as OrderStatus] ?? value
 }

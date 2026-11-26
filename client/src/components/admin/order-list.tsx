@@ -2,7 +2,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertTriangle, ChevronRight } from 'lucide-react'
 import {
-  AwaitingEstimateBadge,
   AwaitingVerificationBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
@@ -11,17 +10,24 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { AdminOrderRow } from '@/lib/api/admin'
+import { formatPriceRangeShort } from '@/lib/custom-estimate'
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
 
 function Total({ order }: { order: AdminOrderRow }) {
-  if (order.awaitingEstimate) return <span className="text-on-surface-variant">Belum ada harga</span>
+  if (order.awaitingEstimate) {
+    return (
+      <span className="flex flex-col items-end">
+        <span className="text-label-md uppercase text-on-surface-variant">Perkiraan</span>
+        <span className="font-semibold tabular-nums">{order.estimate ? formatPriceRangeShort(order.estimate) : 'Belum ada harga'}</span>
+      </span>
+    )
+  }
   return <span className="font-bold tabular-nums">{formatRupiah(order.totalPrice)}</span>
 }
 
 function Flags({ order }: { order: AdminOrderRow }) {
   return (
     <>
-      {order.awaitingEstimate && <AwaitingEstimateBadge />}
       {order.awaitingVerification && <AwaitingVerificationBadge />}
       {order.waFailed && (
         <span className="inline-flex items-center gap-1 text-label-md text-error" title="Notifikasi WhatsApp gagal terkirim">

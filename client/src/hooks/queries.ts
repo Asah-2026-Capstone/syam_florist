@@ -9,6 +9,7 @@ export const qk = {
   products: (q: pub.ProductQuery) => ['products', q] as const,
   product: (slug: string) => ['product', slug] as const,
   setting: ['setting'] as const,
+  customOptions: ['custom-options'] as const,
   reviews: ['reviews'] as const,
   adminReviews: ['admin', 'reviews'] as const,
   orderSummary: (code: string) => ['order-summary', code] as const,
@@ -29,6 +30,10 @@ export const useProduct = (slug: string) =>
   useQuery({ queryKey: qk.product(slug), queryFn: () => pub.getProduct(slug), enabled: !!slug })
 
 export const useShopSetting = () => useQuery({ queryKey: qk.setting, queryFn: pub.getShopSetting, staleTime: 5 * 60_000 })
+
+export const useCustomOptions = () => useQuery({ queryKey: qk.customOptions, queryFn: pub.getCustomOptions, staleTime: 60_000 })
+
+export const useUploadReferences = () => useMutation({ mutationFn: pub.uploadReferences })
 
 export const useReviews = () => useQuery({ queryKey: qk.reviews, queryFn: pub.getReviews, staleTime: 5 * 60_000 })
 
@@ -89,7 +94,8 @@ export function useOrderMutations(id: string) {
   return {
     payment: useMutation({ mutationFn: (input: Parameters<typeof admin.updatePaymentStatus>[1]) => admin.updatePaymentStatus(id, input), ...opts }),
     status: useMutation({ mutationFn: (input: Parameters<typeof admin.updateOrderStatus>[1]) => admin.updateOrderStatus(id, input), ...opts }),
-    price: useMutation({ mutationFn: (price: number) => admin.updateCustomPrice(id, price), ...opts }),
+    price: useMutation({ mutationFn: (input: admin.CustomPriceInput) => admin.sendCustomPrice(id, input), ...opts }),
+    shipping: useMutation({ mutationFn: (fee: number) => admin.updateShippingFee(id, fee), ...opts }),
     note: useMutation({ mutationFn: (note: string) => admin.updateAdminNote(id, note), ...opts }),
     resendWa: useMutation({ mutationFn: () => admin.resendWhatsapp(id), ...opts }),
   }

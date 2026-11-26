@@ -5,6 +5,7 @@ import type { OrderSource, OrderStatus, PaymentStatus } from '@/lib/types'
 type Variant = NonNullable<BadgeProps['variant']>
 
 const PAYMENT_VARIANT: Record<PaymentStatus, Variant> = {
+  MENUNGGU_HARGA: 'accent',
   MENUNGGU_PEMBAYARAN: 'warning',
   DP: 'dp',
   LUNAS: 'lunas',
@@ -46,10 +47,6 @@ export function SourceBadge({ source }: { source: OrderSource }) {
 }
 
 /** Label turunan yang tidak ada di enum database */
-export function AwaitingEstimateBadge() {
-  return <Badge variant="accent">Menunggu Estimasi</Badge>
-}
-
 export function AwaitingVerificationBadge() {
   return (
     <Badge variant="warning" dot>

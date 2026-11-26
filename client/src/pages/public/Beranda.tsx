@@ -58,7 +58,7 @@ function Hero() {
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline-light">
-              <Link to="/pesan?jenis=custom">
+              <Link to="/pesan/custom">
                 <Palette aria-hidden="true" />
                 Rancang Buket Sendiri
               </Link>

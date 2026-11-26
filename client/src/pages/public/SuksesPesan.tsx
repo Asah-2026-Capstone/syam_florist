@@ -3,16 +3,16 @@ import { Link, useParams } from 'react-router-dom'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
-import { Banknote, CheckCircle2, Clock, FileCheck2, Hourglass, PackageSearch, Upload } from 'lucide-react'
+import { Banknote, CheckCircle2, Clock, FileCheck2, PackageSearch, Upload } from 'lucide-react'
 import { PROOF_UPLOAD_MINUTES } from '@shared/order-rules'
 import { AnimatedCheck, PetalFall, useCelebrateOnce } from '@/components/order/celebration'
+import { AwaitingPricePage } from '@/components/order/awaiting-price'
 import { OrderDetailsList } from '@/components/order/order-details-list'
 import { Field } from '@/components/shared/field'
 import { ImageUpload } from '@/components/shared/image-upload'
 import { CopyButton, Price, RupiahInput, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
 import { EmptyState, ErrorState } from '@/components/shared/states'
 import {
-  AwaitingEstimateBadge,
   AwaitingVerificationBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
@@ -27,6 +27,7 @@ import type { OrderSummary } from '@/lib/api/public'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { todayWib } from '@/lib/dates'
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
+import { CANCEL_REASON_LABEL } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { makeProofSchema, type ProofFormValues } from '@/lib/validation'
 
@@ -156,7 +157,7 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
   const { order, setting } = summary
   const remaining = Math.max(0, order.totalPrice - order.amountPaid)
   const countdown = useCountdown(summary.proofDeadline, onExpire)
-  const askPrice = `Halo Syam Florist, saya ingin menanyakan harga pesanan custom ${order.code} atas nama ${order.customerName}.`
+  const adminNotes = order.customItems.map((i) => i.adminNote).filter((n): n is string => !!n)
 
   return (
     <Card>
@@ -177,14 +178,29 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
           <p className="text-body-sm">a.n. {setting.accountName}</p>
         </div>
 
-        {summary.awaitingEstimate ? (
-          <p className="flex gap-2 rounded-xl bg-secondary-fixed/50 p-4 text-body-sm text-on-secondary-container">
-            <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Kami sedang menghitung harga pesanan custom Anda. Estimasi harga dan nominal DP akan kami kirim lewat WhatsApp,
-            lalu bisa Anda lihat juga di halaman cek status.
-          </p>
-        ) : (
-          <dl className="flex flex-col gap-2">
+        {adminNotes.length > 0 && (
+          <div className="rounded-xl border border-gold/40 bg-gold-pale/60 p-4 text-body-sm">
+            <p className="text-label-lg text-primary">Catatan dari admin</p>
+            {adminNotes.map((n) => (
+              <p key={n} className="mt-1 text-on-surface">
+                {n}
+              </p>
+            ))}
+          </div>
+        )}
+        <dl className="flex flex-col gap-2">
+            {order.shippingFee > 0 && (
+              <>
+                <div className="flex justify-between gap-3 text-body-sm text-on-surface-variant">
+                  <dt>Harga pesanan</dt>
+                  <dd className="tabular-nums">{formatRupiah(order.totalPrice - order.shippingFee)}</dd>
+                </div>
+                <div className="flex justify-between gap-3 text-body-sm text-on-surface-variant">
+                  <dt>Ongkir</dt>
+                  <dd className="tabular-nums">{formatRupiah(order.shippingFee)}</dd>
+                </div>
+              </>
+            )}
             <div className="flex justify-between gap-3">
               <dt className="text-body-md">Total pesanan</dt>
               <dd>
@@ -193,7 +209,9 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
             </div>
             {order.paymentStatus === 'MENUNGGU_PEMBAYARAN' && (
               <div className="flex justify-between gap-3 rounded-xl bg-secondary-fixed/50 p-3">
-                <dt className="text-body-md font-semibold text-on-secondary-container">DP {setting.dpPercent}%</dt>
+                <dt className="text-body-md font-semibold text-on-secondary-container">
+                  DP {setting.dpPercent}%{order.shippingFee > 0 && <span className="block text-body-sm font-normal">dari harga pesanan, ongkir dibayar saat pelunasan</span>}
+                </dt>
                 <dd>
                   <Price value={summary.dpAmount} className="text-headline-sm text-secondary" />
                 </dd>
@@ -207,8 +225,7 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
               <dt>Sisa pelunasan</dt>
               <dd className="font-bold tabular-nums">{formatRupiah(remaining)}</dd>
             </div>
-          </dl>
-        )}
+        </dl>
 
         {summary.proofDeadline && countdown && (
           <div className="flex gap-3 rounded-xl border border-secondary/40 bg-secondary-fixed/40 p-4 text-body-sm text-on-secondary-container" role="timer">
@@ -222,15 +239,6 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
               </p>
             </div>
           </div>
-        )}
-
-        {summary.awaitingEstimate && (
-          <Button asChild variant="whatsapp" size="lg">
-            <a href={whatsappLink(setting.whatsappAdmin, askPrice)} target="_blank" rel="noreferrer">
-              <WhatsappIcon className="size-5" />
-              Tanyakan Harga lewat WhatsApp
-            </a>
-          </Button>
         )}
       </CardContent>
     </Card>
@@ -276,6 +284,9 @@ export default function SuksesPesan() {
   const { order } = summary
   const canUpload = order.orderStatus !== 'DIBATALKAN' && order.paymentStatus !== 'LUNAS'
 
+  // Pesanan custom yang belum diberi harga: halaman tunggu, belum ada pembayaran
+  if (summary.awaitingEstimate) return <AwaitingPricePage summary={summary} />
+
   return (
     <div className="container-page py-8 md:py-12">
       <div className="grid gap-6 lg:grid-cols-12">
@@ -290,9 +301,7 @@ export default function SuksesPesan() {
                 </h1>
               </div>
               <p className="text-body-md text-on-primary/85">
-                {summary.awaitingEstimate
-                  ? 'Terima kasih! Kami akan segera menghitung harga pesanan custom Anda dan mengabarkannya lewat WhatsApp.'
-                  : summary.proofDeadline
+                {summary.proofDeadline
                     ? `Terima kasih! Transfer DP lalu unggah buktinya dalam ${PROOF_UPLOAD_MINUTES} menit, kemudian kirim konfirmasi ke WhatsApp toko.`
                     : 'Terima kasih! Status pesanan bisa Anda pantau di halaman ini atau di Cek Pesanan.'}
               </p>
@@ -313,7 +322,6 @@ export default function SuksesPesan() {
               <div className="flex flex-wrap gap-2 pt-1">
                 <PaymentStatusBadge status={order.paymentStatus} />
                 <OrderStatusBadge status={order.orderStatus} />
-                {summary.awaitingEstimate && <AwaitingEstimateBadge />}
                 {summary.awaitingVerification && <AwaitingVerificationBadge />}
               </div>
             </CardHeader>
@@ -367,7 +375,9 @@ export default function SuksesPesan() {
               ) : (
                 <p className="text-body-sm text-on-surface-variant">
                   {order.orderStatus === 'DIBATALKAN'
-                    ? `Pesanan ini sudah dibatalkan, misalnya karena bukti transfer tidak diunggah dalam ${PROOF_UPLOAD_MINUTES} menit. Silakan buat pesanan baru.`
+                    ? order.cancelReason === 'WAKTU_HABIS'
+                      ? `Pesanan ini dibatalkan otomatis karena bukti transfer tidak diunggah dalam ${PROOF_UPLOAD_MINUTES} menit. Silakan buat pesanan baru.`
+                      : `Pesanan ini sudah dibatalkan${order.cancelReason ? ` (${CANCEL_REASON_LABEL[order.cancelReason].toLowerCase()})` : ''}. Silakan hubungi kami atau buat pesanan baru.`
                     : 'Pembayaran pesanan ini sudah lunas. Terima kasih!'}
                 </p>
               )}

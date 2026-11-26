@@ -1,7 +1,7 @@
 // Isi pesan WhatsApp untuk setiap event pesanan (PRD Task 3.1). Bahasa sederhana, tanpa istilah teknis.
-import type { Order, OrderItem } from '@prisma/client'
+import type { CustomItem, Order, OrderItem } from '@prisma/client'
 import { formatRupiah } from '@shared/format'
-import { orderLines } from '@shared/order-rules'
+import { PROOF_UPLOAD_MINUTES, goodsTotal, orderDpAmount, orderLines } from '@shared/order-rules'
 import { env } from '../config/env'
 import type { WaMessage } from './whatsapp.service'
 
@@ -21,6 +21,8 @@ function toCustomer(order: Order, message: string): WaMessage | null {
 
 export function paymentStatusCustomer(order: Order, reason?: string | null) {
   const lines: Record<Order['paymentStatus'], string[]> = {
+    // Tidak pernah dikirim: Menunggu Harga tidak bisa dipilih lewat ubah status pembayaran
+    MENUNGGU_HARGA: [`Pesanan custom *${order.code}* sedang kami hitung harganya.`],
     LUNAS: [`Pembayaran pesanan *${order.code}* sudah kami terima LUNAS (${formatRupiah(order.totalPrice)}). Terima kasih!`],
     DP: [
       `DP pesanan *${order.code}* sebesar ${formatRupiah(order.amountPaid)} sudah kami terima.`,
@@ -55,6 +57,38 @@ export function orderStatusCustomer(order: Order, reason?: string | null) {
     )
   }
   return null
+}
+
+/** Harga final pesanan custom: harga, ongkir, DP, catatan admin, dan tautan pembayaran */
+export function customPriceCustomer(order: Order, customItems: Pick<CustomItem, 'adminNote'>[], dpPercent: number) {
+  const notes = customItems.map((i) => i.adminNote).filter((n): n is string => !!n)
+  return toCustomer(
+    order,
+    [
+      `Halo ${order.customerName}, harga final pesanan custom *${order.code}* sudah kami tetapkan.`,
+      `Harga: ${formatRupiah(goodsTotal(order))}`,
+      ...(order.method === 'DIANTAR' ? [`Ongkir: ${formatRupiah(order.shippingFee)}`] : []),
+      `Total: ${formatRupiah(order.totalPrice)}`,
+      `DP ${dpPercent}%: ${formatRupiah(orderDpAmount(order, dpPercent))}`,
+      ...(notes.length > 0 ? ['', ...notes] : []),
+      '',
+      `Silakan bayar DP dalam ${PROOF_UPLOAD_MINUTES} menit lewat tautan ini: ${link(`/pesan/sukses/${order.code}`)}`,
+      'Balas pesan ini jika ingin menyesuaikan atau membatalkan.',
+    ].join('\n'),
+  )
+}
+
+/** Ongkir pesanan diantar diisi atau diubah admin */
+export function shippingFeeCustomer(order: Order) {
+  return toCustomer(
+    order,
+    [
+      `Halo ${order.customerName}, ongkir pesanan *${order.code}* ke alamat Anda ${formatRupiah(order.shippingFee)}.`,
+      `Total pesanan menjadi ${formatRupiah(order.totalPrice)}. Ongkir dibayar bersama pelunasan.`,
+      '',
+      `Cek status: ${link('/cek-pesanan')}`,
+    ].join('\n'),
+  )
 }
 
 export function manualSummaryCustomer(order: OrderWithItems) {

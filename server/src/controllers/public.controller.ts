@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express'
-import { CATEGORY_LABEL } from '@shared/labels'
-import { orderSummaryName } from '@shared/order-rules'
+import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL } from '@shared/labels'
+import { orderSummaryName, proofUploadDeadline } from '@shared/order-rules'
 import { normalizeWhatsapp } from '@shared/phone'
 import { cached } from '../lib/cache'
 import { AppError, parse } from '../lib/errors'
@@ -9,6 +9,7 @@ import { prisma } from '../lib/prisma'
 import { dateOnlyToDb, toProduct } from '../lib/serialize'
 import { assertImageContents } from '../middleware/upload'
 import { isOwnImageUrl, uploadImages } from '../services/cloudinary.service'
+import { buildCustomItem, getCustomOptions } from '../services/custom.service'
 import { EXPIRED_REASON, expireUnpaidOrders, getOrderStatus, getOrderSummary, withUniqueCode } from '../services/order.service'
 import { getPublicSetting } from '../services/setting.service'
 import {
@@ -61,6 +62,11 @@ export async function getSettings(_req: Request, res: Response) {
   ok(res, await cached('catalog:settings', getPublicSetting))
 }
 
+// GET /api/custom/options — bunga & warna aktif serta tarif pesanan custom (cache 60 detik)
+export async function customOptions(_req: Request, res: Response) {
+  ok(res, await getCustomOptions())
+}
+
 // POST /api/uploads/references — maksimal 3 gambar referensi desain
 export async function uploadReferences(req: Request, res: Response) {
   const files = (req.files as Express.Multer.File[] | undefined) ?? []
@@ -69,40 +75,45 @@ export async function uploadReferences(req: Request, res: Response) {
   ok(res, { urls: await uploadImages(files, 'references') }, 201)
 }
 
-// POST /api/orders — pesanan produk siap jadi atau custom
+// POST /api/orders — produk katalog, rangkaian custom, atau campuran keduanya.
+// Ada minimal satu item custom → seluruh pesanan mengikuti alur custom (Menunggu Harga).
 export async function createOrder(req: Request, res: Response) {
   const data = parse(makeCreateOrderSchema(), req.body)
   if (data.referenceImageUrls.some((u) => !isOwnImageUrl(u))) {
     throw new AppError('VALIDATION_ERROR', 'Gambar referensi harus diunggah lewat formulir pemesanan.')
   }
 
-  let productName: string
-  let unitPrice = 0
-  let quantity = 1
-  let productId: string | null = null
-  let items: { productId: string; productNameSnapshot: string; quantity: number; unitPrice: number }[] = []
-  if (data.type === 'PRODUK') {
-    const found = await prisma.product.findMany({ where: { id: { in: data.items.map((i) => i.productId) }, isPublished: true } })
-    items = data.items.map((line, index) => {
-      const product = found.find((p) => p.id === line.productId)
-      const field = `items.${index}.productId`
-      if (!product) throw new AppError('NOT_FOUND', 'Produk tidak ditemukan. Silakan pilih produk lain.', { [field]: 'Produk tidak ditemukan.' })
-      if (!product.isAvailable) {
-        throw new AppError('PRODUCT_UNAVAILABLE', `Maaf, ${product.name} sedang habis dan belum bisa dipesan.`, { [field]: 'Produk sedang habis.' })
-      }
-      // Harga diambil dari database saat pesanan dibuat, bukan dari kiriman browser
-      return { productId: product.id, productNameSnapshot: product.name, quantity: line.quantity, unitPrice: product.price }
-    })
-    // Kolom produk di Order menjadi ringkasan; rinciannya ada di OrderItem
-    productName = orderSummaryName(items.map((i) => i.productNameSnapshot))
-    productId = items[0].productId
-    quantity = items.reduce((sum, i) => sum + i.quantity, 0)
-    unitPrice = items.length === 1 ? items[0].unitPrice : 0
-  } else {
-    productName = `Custom: ${CATEGORY_LABEL[data.customBaseCategory!]}`
+  const found = data.items.length
+    ? await prisma.product.findMany({ where: { id: { in: data.items.map((i) => i.productId) }, isPublished: true } })
+    : []
+  const items = data.items.map((line, index) => {
+    const product = found.find((p) => p.id === line.productId)
+    const field = `items.${index}.productId`
+    if (!product) throw new AppError('NOT_FOUND', 'Produk tidak ditemukan. Silakan pilih produk lain.', { [field]: 'Produk tidak ditemukan.' })
+    if (!product.isAvailable) {
+      throw new AppError('PRODUCT_UNAVAILABLE', `Maaf, ${product.name} sedang habis dan belum bisa dipesan.`, { [field]: 'Produk sedang habis.' })
+    }
+    // Harga diambil dari database saat pesanan dibuat, bukan dari kiriman browser
+    return { productId: product.id, productNameSnapshot: product.name, quantity: line.quantity, unitPrice: product.price }
+  })
+  const customItems: Awaited<ReturnType<typeof buildCustomItem>>['data'][] = []
+  for (const [index, input] of data.customItems.entries()) {
+    customItems.push((await buildCustomItem(input, `customItems.${index}`)).data)
   }
+
+  // Kolom produk di Order menjadi ringkasan; rinciannya ada di OrderItem dan CustomItem
+  const names = [
+    ...data.customItems.map((c) => `Custom: ${CUSTOM_KIND_LABEL[c.kind]} ${CUSTOM_SIZE_LABEL[c.size].toLowerCase()}`),
+    ...items.map((i) => i.productNameSnapshot),
+  ]
+  const productName = orderSummaryName(names)
+  const productId = items[0]?.productId ?? null
+  const quantity = items.reduce((sum, i) => sum + i.quantity, 0) + customItems.length
+  const unitPrice = items.length === 1 && customItems.length === 0 ? items[0].unitPrice : 0
+  // Pesanan custom: totalPrice sementara = harga produk katalog saja; harga custom ditambahkan saat harga final dikirim
   const totalPrice = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
   const isCustom = data.type === 'CUSTOM'
+  const now = new Date()
 
   const order = await withUniqueCode((code) =>
     prisma.order.create({
@@ -114,14 +125,13 @@ export async function createOrder(req: Request, res: Response) {
         productNameSnapshot: productName,
         quantity,
         unitPrice,
-        // Pesanan custom dibuat dengan harga awal Rp 0 (Menunggu Estimasi)
         totalPrice,
+        paymentStatus: isCustom ? 'MENUNGGU_HARGA' : 'MENUNGGU_PEMBAYARAN',
+        // Hitung mundur bayar: katalog langsung berjalan; custom baru berjalan setelah harga final dikirim
+        paymentDeadline: isCustom ? null : proofUploadDeadline(now),
+        createdAt: now,
         items: { create: items },
-        customBaseCategory: isCustom ? data.customBaseCategory : null,
-        customFlowerType: isCustom ? data.customFlowerType : null,
-        customColor: isCustom ? data.customColor : null,
-        customShape: isCustom ? data.customShape : null,
-        customNotes: isCustom ? data.customNotes : null,
+        customItems: customItems.length ? { create: customItems } : undefined,
         referenceText: data.referenceText ?? null,
         referenceImageUrls: data.referenceImageUrls,
         customerName: data.customerName,
@@ -130,7 +140,8 @@ export async function createOrder(req: Request, res: Response) {
         pickupTime: data.pickupTime,
         method: data.method,
         deliveryAddress: data.method === 'DIANTAR' ? data.deliveryAddress : null,
-        cardMessage: data.cardMessage ?? null,
+        // Ucapan untuk produk katalog; kartu ucapan rangkaian custom tersimpan di item custom
+        cardMessage: items.length ? (data.cardMessage ?? null) : null,
       },
     }),
   )
@@ -163,7 +174,7 @@ export async function uploadProof(req: Request, res: Response) {
   const order = await prisma.order.findUnique({ where: { code }, include: { statusLogs: { orderBy: { createdAt: 'desc' }, take: 1 } } })
   if (!order) throw new AppError('NOT_FOUND', 'Pesanan dengan kode ini tidak ditemukan.')
   if (order.orderStatus === 'DIBATALKAN') {
-    const expired = order.statusLogs[0]?.reason === EXPIRED_REASON
+    const expired = order.cancelReason === 'WAKTU_HABIS' || order.statusLogs[0]?.reason === EXPIRED_REASON
     throw new AppError(
       'FORBIDDEN',
       expired
@@ -171,7 +182,14 @@ export async function uploadProof(req: Request, res: Response) {
         : 'Pesanan ini sudah dibatalkan sehingga bukti transfer tidak dapat dikirim.',
     )
   }
+  if (order.paymentStatus === 'MENUNGGU_HARGA') {
+    throw new AppError('FORBIDDEN', 'Harga final pesanan custom belum dikirim. Tunggu pesan WhatsApp dari admin sebelum membayar.')
+  }
   if (order.paymentStatus === 'LUNAS') throw new AppError('FORBIDDEN', 'Pembayaran pesanan ini sudah lunas.')
+  // Batas lewat tetapi job belum sempat berjalan pada detik yang sama
+  if (order.paymentStatus === 'MENUNGGU_PEMBAYARAN' && order.paymentDeadline && order.paymentDeadline <= new Date()) {
+    throw new AppError('FORBIDDEN', 'Batas waktu pembayaran sudah lewat. Silakan buat pesanan baru.')
+  }
 
   const [imageUrl] = await uploadImages([file], 'proofs')
   const proof = await prisma.paymentProof.create({

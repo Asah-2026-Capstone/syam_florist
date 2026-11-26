@@ -56,6 +56,8 @@ export const router = createBrowserRouter([
           { path: '*', element: lazyPage(() => import('@/pages/public/NotFound')) },
         ],
       },
+      // Wizard pesanan custom: alur fokus dengan bar atas sendiri (tanpa header & footer situs)
+      { path: 'pesan/custom', element: lazyPage(() => import('@/pages/public/PesanCustom')) },
       {
         path: 'admin/login',
         element: <AuthLayout />,

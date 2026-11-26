@@ -3,7 +3,7 @@ import { env } from '../config/env'
 import { cached } from '../lib/cache'
 import { prisma } from '../lib/prisma'
 
-const STATIC_PATHS = ['/', '/katalog', '/rekomendasi', '/pesan', '/tentang', '/kontak']
+const STATIC_PATHS = ['/', '/katalog', '/rekomendasi', '/pesan', '/pesan/custom', '/tentang', '/kontak']
 
 const escapeXml = (s: string) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`)
 

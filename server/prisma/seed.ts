@@ -2,6 +2,8 @@
 // Isi: akun admin dari env, produk dummy Bab 9, dua pesanan contoh, satu transaksi manual, dan Setting toko.
 import bcrypt from 'bcrypt'
 import { PrismaClient } from '@prisma/client'
+import { seedCustomOptions } from './seed-custom'
+import { seedDemoOrders } from './seed-demo'
 import { SEED_PRODUCTS } from './seed-data'
 
 // Produk contoh lama (foto Unsplash) yang sudah dikeluarkan dari katalog
@@ -70,6 +72,9 @@ async function main() {
     where: { imageUrl: { contains: 'images.unsplash.com' } },
     data: { imageUrl: '/images/products/buket-mawar-merah-wisuda-elegan.jpg' },
   })
+
+  // ===== Pilihan pesanan custom (bunga, warna, tarif) =====
+  await seedCustomOptions(prisma)
 
   // ===== Pesanan contoh (Bab 9) =====
   const mawar = SEED_PRODUCTS.find((p) => p.id === 'prd_mawar_merah_wisuda')!
@@ -190,8 +195,25 @@ async function main() {
     })
   }
 
-  const counts = await Promise.all([prisma.user.count(), prisma.product.count(), prisma.order.count(), prisma.review.count()])
-  console.log(`Seed selesai: ${counts[0]} admin, ${counts[1]} produk, ${counts[2]} pesanan, ${counts[3]} ulasan.`)
+  // Pesanan contoh 90 hari terakhir: hanya untuk pengembangan (dashboard & grafik laporan berisi data)
+  if (process.env.NODE_ENV === 'development') {
+    const demo = await seedDemoOrders(prisma)
+    console.log(`Pesanan contoh: ${demo.removed} lama dihapus, ${demo.created} dibuat.`)
+  }
+
+  const counts = await Promise.all([
+    prisma.user.count(),
+    prisma.product.count(),
+    prisma.order.count(),
+    prisma.review.count(),
+    prisma.flower.count(),
+    prisma.color.count(),
+    prisma.customRate.count(),
+  ])
+  console.log(
+    `Seed selesai: ${counts[0]} admin, ${counts[1]} produk, ${counts[2]} pesanan, ${counts[3]} ulasan, ` +
+      `${counts[4]} bunga, ${counts[5]} warna, ${counts[6]} tarif custom.`,
+  )
 }
 
 main()

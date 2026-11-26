@@ -9,7 +9,6 @@ import { Field } from '@/components/shared/field'
 import { PageHeader, Price } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
 import {
-  AwaitingEstimateBadge,
   AwaitingVerificationBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
@@ -22,6 +21,7 @@ import { useCheckOrder } from '@/hooks/queries'
 import { useStaticSeo } from '@/lib/seo'
 import type { OrderStatusResult } from '@/lib/api/public'
 import { ApiError, errorMessage } from '@/lib/api/errors'
+import { formatPriceRangeShort } from '@/lib/custom-estimate'
 import { formatDateTime, formatRupiah } from '@/lib/format'
 import { checkOrderSchema, type CheckOrderValues } from '@/lib/validation'
 import { cn } from '@/lib/utils'
@@ -40,7 +40,6 @@ function StatusResult({ result, phone }: { result: OrderStatusResult; phone: str
             <div className="flex flex-wrap gap-2 pt-2">
               <PaymentStatusBadge status={order.paymentStatus} />
               <OrderStatusBadge status={order.orderStatus} />
-              {result.awaitingEstimate && <AwaitingEstimateBadge />}
               {result.awaitingVerification && <AwaitingVerificationBadge />}
             </div>
           </CardHeader>
@@ -48,7 +47,20 @@ function StatusResult({ result, phone }: { result: OrderStatusResult; phone: str
             <dl className="grid grid-cols-3 gap-3 rounded-xl bg-surface-container-low/80 p-4">
               <div>
                 <dt className="text-body-sm text-on-surface-variant">Total</dt>
-                <dd className="text-title-md">{result.awaitingEstimate ? 'Menunggu estimasi' : <Price value={order.totalPrice} />}</dd>
+                <dd className="text-title-md">
+                  {result.awaitingEstimate ? (
+                    result.estimate ? (
+                      <span className="tabular-nums">
+                        <span className="block text-body-sm font-normal text-on-surface-variant">Perkiraan</span>
+                        {formatPriceRangeShort(result.estimate)}
+                      </span>
+                    ) : (
+                      'Menunggu harga'
+                    )
+                  ) : (
+                    <Price value={order.totalPrice} />
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-body-sm text-on-surface-variant">Dibayar</dt>

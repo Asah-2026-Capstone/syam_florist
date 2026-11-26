@@ -9,7 +9,7 @@ import type {
   Paginated,
 } from '@shared/api-types'
 import type { Granularity, ReportSummary } from '../reports'
-import type { AdminReview, Category, OrderStatus, PaymentStatus, Product } from '../types'
+import type { AdminReview, CancelReason, Category, OrderStatus, PaymentStatus, Product } from '../types'
 import type { LoginValues, ManualTransactionValues, ProductFormValues } from '../validation'
 import { request } from './http'
 
@@ -31,11 +31,22 @@ export const getAdminOrder = (id: string) => request<AdminOrderDetail>(`/admin/o
 export const updatePaymentStatus = (id: string, input: { to: PaymentStatus; amountPaid?: number; reason?: string }) =>
   request<AdminOrderDetail>(`/admin/orders/${id}/payment-status`, { method: 'PATCH', json: input })
 
-export const updateOrderStatus = (id: string, input: { to: OrderStatus; reason?: string; paidOnSite?: boolean }) =>
+export const updateOrderStatus = (id: string, input: { to: OrderStatus; reason?: string; paidOnSite?: boolean; cancelReason?: CancelReason }) =>
   request<AdminOrderDetail>(`/admin/orders/${id}/order-status`, { method: 'PATCH', json: input })
 
-export const updateCustomPrice = (id: string, price: number) =>
-  request<AdminOrderDetail>(`/admin/orders/${id}/custom-price`, { method: 'PATCH', json: { price } })
+export interface CustomPriceInput {
+  items: { id: string; finalPrice: number; note?: string }[]
+  /** Wajib untuk pesanan yang diantar */
+  shippingFee?: number
+}
+
+/** Kirim Harga Final pesanan custom (hanya saat Menunggu Harga) */
+export const sendCustomPrice = (id: string, input: CustomPriceInput) =>
+  request<AdminOrderDetail>(`/admin/orders/${id}/custom-price`, { method: 'PATCH', json: input })
+
+/** Ongkir pesanan katalog yang diantar */
+export const updateShippingFee = (id: string, shippingFee: number) =>
+  request<AdminOrderDetail>(`/admin/orders/${id}/shipping-fee`, { method: 'PATCH', json: { shippingFee } })
 
 export const updateAdminNote = (id: string, note: string) =>
   request<AdminOrderDetail>(`/admin/orders/${id}/note`, { method: 'PATCH', json: { note } })

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { formatDate, formatPhone, formatRupiah } from '@/lib/format'
 import { CATEGORY_LABEL, METHOD_LABEL, ORDER_TYPE_LABEL } from '@/lib/labels'
 import type { Order, Product } from '@/lib/types'
+import { CustomItemDetails, serverItemView } from './custom-parts'
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -17,7 +18,7 @@ export function OrderDetailsList({ order }: { order: Order & { product: Pick<Pro
   return (
     <dl>
       <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
-      {order.items.length > 1 ? (
+      {order.customItems.length > 0 ? null : order.items.length > 1 ? (
         <Row label="Produk">
           <ul className="flex flex-col gap-1.5">
             {order.items.map((item) => (
@@ -42,7 +43,11 @@ export function OrderDetailsList({ order }: { order: Order & { product: Pick<Pro
           {order.type === 'PRODUK' && ` × ${order.quantity}`}
         </Row>
       )}
-      {order.type === 'CUSTOM' && (
+      {order.customItems.map((item) => (
+        <CustomItemDetails key={item.id} item={serverItemView(item)} bare />
+      ))}
+      {/* Pesanan custom lama (sebelum v2) tanpa item custom */}
+      {order.type === 'CUSTOM' && order.customItems.length === 0 && (
         <>
           {order.customBaseCategory && <Row label="Kategori dasar">{CATEGORY_LABEL[order.customBaseCategory]}</Row>}
           {order.customFlowerType && <Row label="Jenis bunga">{order.customFlowerType}</Row>}
@@ -58,6 +63,7 @@ export function OrderDetailsList({ order }: { order: Order & { product: Pick<Pro
       </Row>
       <Row label="Penerimaan">{METHOD_LABEL[order.method]}</Row>
       {order.deliveryAddress && <Row label="Alamat">{order.deliveryAddress}</Row>}
+      {order.shippingFee > 0 && <Row label="Ongkir">{formatRupiah(order.shippingFee)}</Row>}
       {order.cardMessage && <Row label="Ucapan kartu">“{order.cardMessage}”</Row>}
       {order.referenceText && <Row label="Referensi">{order.referenceText}</Row>}
     </dl>

@@ -1,6 +1,7 @@
 // API publik (tanpa login): /api/products, /api/settings, /api/ai, /api/orders, /api/uploads.
 import type { OrderStatusResult, OrderSummary, ProductQuery, PublicSetting, ReviewsResponse } from '@shared/api-types'
-import type { AiRecommendationResult, Product } from '../types'
+import type { CustomItemPayload } from '../custom-draft'
+import type { AiRecommendationResult, CustomOptions, Product } from '../types'
 import type { OrderFormValues, ProofFormValues } from '../validation'
 import { ApiError } from './errors'
 import { request } from './http'
@@ -35,16 +36,30 @@ export async function getAiRecommendations(question: string): Promise<AiRecommen
   }
 }
 
-export async function createOrder(values: OrderFormValues): Promise<{ code: string }> {
-  let referenceImageUrls: string[] = []
-  if (values.referenceFiles.length > 0) {
-    const form = new FormData()
-    values.referenceFiles.forEach((f) => form.append('files', f))
-    referenceImageUrls = (await request<{ urls: string[] }>('/uploads/references', { form })).urls
-  }
-  const { referenceFiles: _files, items, ...rest } = values
+export const getCustomOptions = () => request<CustomOptions>('/custom/options')
+
+/** Unggah gambar referensi (maks. 3) dan kembalikan URL-nya */
+export async function uploadReferences(files: File[]) {
+  const form = new FormData()
+  files.forEach((f) => form.append('files', f))
+  return (await request<{ urls: string[] }>('/uploads/references', { form })).urls
+}
+
+export type CreateOrderInput = OrderFormValues & { customItems: CustomItemPayload[] }
+
+/** Produk katalog, rangkaian custom, atau campuran. Jenis pesanan ditentukan server dari ada/tidaknya item custom. */
+export async function createOrder(values: CreateOrderInput): Promise<{ code: string }> {
+  const hasCatalog = values.items.length > 0
+  // Ucapan & gambar referensi di form hanya untuk produk katalog; rangkaian custom punya kartu & foto sendiri
+  const referenceImageUrls = hasCatalog && values.referenceFiles.length > 0 ? await uploadReferences(values.referenceFiles) : []
+  const { referenceFiles: _files, type: _type, cardMessage, referenceText, ...rest } = values
   return request<{ code: string }>('/orders', {
-    json: { ...rest, items: values.type === 'PRODUK' ? items : [], referenceImageUrls },
+    json: {
+      ...rest,
+      cardMessage: hasCatalog ? cardMessage : undefined,
+      referenceText: hasCatalog ? referenceText : undefined,
+      referenceImageUrls,
+    },
   })
 }
 

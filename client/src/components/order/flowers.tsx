@@ -1,4 +1,5 @@
-// Ilustrasi bunga untuk perancang pesanan custom. Warna kelopak bisa diganti; batang & daun tetap hijau.
+// Ilustrasi bunga untuk pesanan custom. Warna kelopak bisa diganti; batang & daun tetap hijau.
+// Daftar bunga yang bisa dipilih ada di database (GET /api/custom/options); di sini hanya gambarnya.
 
 export type FlowerKind = 'mawar' | 'lili' | 'tulip' | 'matahari' | 'krisan' | 'anggrek' | 'babybreath' | 'hortensia'
 
@@ -23,21 +24,13 @@ export const FLOWERS: FlowerOption[] = [
   { kind: 'hortensia', name: 'Hortensia', note: 'Rasa syukur', base: '#7F9BD6', tintable: true },
 ]
 
-export interface ColorOption {
-  name: string
-  hex: string
+/**
+ * Kunci ilustrasi dari database (Flower.illustrationKey) ke gambar SVG di sini.
+ * Bunga baru tanpa ilustrasi memakai krisan sebagai bentuk bunga umum.
+ */
+export function toFlowerKind(key: string | null | undefined): FlowerKind {
+  return FLOWERS.some((f) => f.kind === key) ? (key as FlowerKind) : 'krisan'
 }
-
-export const COLORS: ColorOption[] = [
-  { name: 'Merah', hex: '#B3263A' },
-  { name: 'Merah muda', hex: '#E58FA4' },
-  { name: 'Peach', hex: '#F2B38F' },
-  { name: 'Putih', hex: '#FFFDF8' },
-  { name: 'Kuning', hex: '#F2C744' },
-  { name: 'Ungu', hex: '#8B5FA8' },
-  { name: 'Biru', hex: '#7F9BD6' },
-  { name: 'Krem', hex: '#EED9B4' },
-]
 
 const LINE = 'rgba(59,30,36,.45)'
 const LEAF = '#6E8B5E'
