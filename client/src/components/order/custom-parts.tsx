@@ -1,7 +1,7 @@
 // Potongan UI pesanan custom yang dipakai wizard, form Isi Data, dan halaman pesanan terkirim.
 import type * as React from 'react'
 import { Info } from 'lucide-react'
-import type { CustomDraft } from '@/lib/custom-draft'
+import { draftOtherFlowers, type CustomDraft } from '@/lib/custom-draft'
 import { formatPriceRange, type PriceRange } from '@/lib/custom-estimate'
 import { formatRupiah } from '@/lib/format'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL, MONEY_SOURCE_LABEL, OCCASION_LABEL, WRAPPING_LABEL } from '@/lib/labels'
@@ -117,7 +117,7 @@ export function draftView(draft: CustomDraft, options: CustomOptions): CustomIte
     sizeHint: options.rates.find((r) => r.kind === draft.kind && r.size === draft.size)?.hint,
     occasion: draft.occasion,
     flowers: needsFlowerStep(draft.kind) ? options.flowers.filter((f) => draft.flowerIds.includes(f.id)).map((f) => f.name) : [],
-    otherFlowers: draft.otherFlowers.trim() || null,
+    otherFlowers: draftOtherFlowers(draft) ?? null,
     colors: needsFlowerStep(draft.kind) ? draft.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id)) : [],
     wrapping: hasWrapping(draft.kind) ? draft.wrapping : null,
     ribbonColor: hasWrapping(draft.kind) ? options.colors.find((c) => c.id === draft.ribbonColorId)?.name : null,

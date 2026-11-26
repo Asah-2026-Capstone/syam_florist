@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useUploadReferences } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api/errors'
-import type { CustomDraft, DetailErrors } from '@/lib/custom-draft'
+import { draftOtherFlowers, type CustomDraft, type DetailErrors } from '@/lib/custom-draft'
 import { formatPriceRangeCompact, startingPrice, type PriceRange } from '@/lib/custom-estimate'
 import { formatRupiah } from '@/lib/format'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL, MONEY_SOURCE_LABEL, WRAPPING_LABEL } from '@/lib/labels'
@@ -528,12 +528,13 @@ export function StepDetails({
   const isMoney = kind === 'BUKET_UANG'
   const flowers = [
     ...(withFlowerStep ? options.flowers.filter((f) => draft.flowerIds.includes(f.id)).map((f) => f.name) : []),
-    ...(draft.otherFlowers.trim() ? [draft.otherFlowers.trim()] : []),
+    ...(draftOtherFlowers(draft) ? [draftOtherFlowers(draft)!] : []),
   ]
   const colors = draft.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id)).map((c, i) => (i === 0 ? `${c.name} (utama)` : c.name))
   const ribbon = options.colors.find((c) => c.id === draft.ribbonColorId)
   const occasion = OCCASION_CHOICES.find((o) => o.value === draft.occasion)?.label
-  const money = moneyText(draft)
+  // Isian jenis lain yang tersisa di draf (misalnya setelah pindah dari buket uang) tidak ikut ditampilkan
+  const money = isMoney ? moneyText(draft) : null
 
   return (
     <div className="grid gap-5 lg:grid-cols-12 lg:items-start">

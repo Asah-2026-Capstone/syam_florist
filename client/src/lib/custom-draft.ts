@@ -252,6 +252,12 @@ export function draftEstimate(d: CustomDraft, options: CustomOptions | undefined
   return estimateForItem(rate, d.kind, surcharges, d)
 }
 
+/** "Bunga lain" hanya berlaku untuk buket bunga dan buket uang yang dicampur bunga segar; sisa dari jenis lain diabaikan */
+export function draftOtherFlowers(d: CustomDraft) {
+  const usable = !!d.kind && d.kind !== 'DEKORASI' && (needsFlowerStep(d.kind) || (d.kind === 'BUKET_UANG' && !!d.moneyWithFlowers))
+  return usable ? d.otherFlowers.trim() || undefined : undefined
+}
+
 /** Isi satu elemen customItems untuk POST /api/orders */
 export function draftToCustomItem(d: CustomDraft) {
   if (!isDraftComplete(d) || !isStep1Done(d)) return null
@@ -266,7 +272,7 @@ export function draftToCustomItem(d: CustomDraft) {
     flowerIds: needsFlowerStep(d.kind) ? d.flowerIds : [],
     // Selain buket bunga, warna dipilihkan florist; bunga lain hanya untuk buket bunga & buket uang bercampur bunga segar
     colorIds: needsFlowerStep(d.kind) ? d.colorIds : [],
-    otherFlowers: needsFlowerStep(d.kind) || (money && d.moneyWithFlowers) ? text(d.otherFlowers) : undefined,
+    otherFlowers: draftOtherFlowers(d),
     wrapping: wrapped ? d.wrapping : undefined,
     ribbonColorId: wrapped ? d.ribbonColorId : undefined,
     moneyDenomination: money ? d.moneyDenomination : undefined,
