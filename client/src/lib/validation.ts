@@ -1,6 +1,6 @@
 // Skema Zod untuk seluruh form. Aturan mengikuti PRD Bab 6. Skema yang sama akan dipakai ulang di backend (Tahap 2).
 import { z } from 'zod'
-import { CATEGORIES, FULFILLMENT_METHODS, OCCASIONS, PAYMENT_METHODS, PAYMENT_STATUSES } from './types'
+import { CATEGORIES, FULFILLMENT_METHODS, OCCASIONS, PAYMENT_METHODS, SETTABLE_PAYMENT_STATUSES } from './types'
 import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from './dates'
 import { formatDate } from './format'
 import { isValidWhatsapp } from './phone'
@@ -59,11 +59,7 @@ export function makeOrderSchema(now: Date = new Date()) {
           }),
         )
         .max(MAX_ORDER_ITEMS, `Maksimal ${MAX_ORDER_ITEMS} produk berbeda dalam satu pesanan.`),
-      customBaseCategory: z.enum(CATEGORIES).optional(),
-      customFlowerType: z.string().trim().max(100, 'Maksimal 100 karakter.').optional(),
-      customColor: z.string().trim().max(100, 'Maksimal 100 karakter.').optional(),
-      customShape: z.string().trim().max(100, 'Maksimal 100 karakter.').optional(),
-      customNotes: z.string().trim().max(1000, 'Catatan desain maksimal 1000 karakter.').optional(),
+      // Pilihan rangkaian custom tidak ada di form ini: diambil dari draf wizard /pesan/custom
       customerName: z
         .string()
         .trim()
@@ -92,17 +88,6 @@ export function makeOrderSchema(now: Date = new Date()) {
           }
           seen.add(item.productId)
         })
-      }
-      if (data.type === 'CUSTOM') {
-        if (!data.customBaseCategory) {
-          ctx.addIssue({ code: 'custom', path: ['customBaseCategory'], message: 'Pilih kategori dasar.' })
-        }
-        if (!data.customFlowerType) {
-          ctx.addIssue({ code: 'custom', path: ['customFlowerType'], message: 'Pilih minimal satu jenis bunga.' })
-        }
-        if (!data.customColor) {
-          ctx.addIssue({ code: 'custom', path: ['customColor'], message: 'Pilih minimal satu warna.' })
-        }
       }
       if (data.method === 'DIANTAR' && (!data.deliveryAddress || data.deliveryAddress.length < 10)) {
         ctx.addIssue({
@@ -241,7 +226,7 @@ export const manualTransactionSchema = z
       .int()
       .min(1000, 'Harga satuan minimal Rp 1.000.'),
     paymentMethod: z.enum(PAYMENT_METHODS),
-    paymentStatus: z.enum(PAYMENT_STATUSES),
+    paymentStatus: z.enum(SETTABLE_PAYMENT_STATUSES),
     amountPaid: z.coerce.number().int().min(0).optional(),
     customerName: z.string().trim().max(80, 'Nama maksimal 80 karakter.').optional(),
     customerPhone: z.string().trim().optional(),
@@ -295,13 +280,18 @@ export const statusReasonSchema = z.object({
   reason: z.string().trim().min(5, 'Tulis alasan minimal 5 karakter.').max(500, 'Alasan maksimal 500 karakter.'),
 })
 
-export const customPriceSchema = z.object({
-  price: z.coerce
-    .number({ invalid_type_error: 'Harga harus berupa angka.' })
-    .int()
-    .min(10000, 'Harga minimal Rp 10.000.')
-    .refine((v) => v % 1000 === 0, 'Harga harus kelipatan Rp 1.000.'),
-})
+/** Harga final satu rangkaian custom (sama dengan aturan server) */
+export const finalPriceSchema = z.coerce
+  .number({ invalid_type_error: 'Harga harus berupa angka.' })
+  .int()
+  .min(10000, 'Harga minimal Rp 10.000.')
+  .refine((v) => v % 1000 === 0, 'Harga harus kelipatan Rp 1.000.')
+
+export const shippingFeeSchema = z.coerce
+  .number({ invalid_type_error: 'Ongkir harus berupa angka.' })
+  .int()
+  .min(0, 'Ongkir tidak boleh negatif.')
+  .refine((v) => v % 1000 === 0, 'Ongkir harus kelipatan Rp 1.000.')
 
 export const adminNoteSchema = z.object({
   note: z.string().trim().max(1000, 'Catatan maksimal 1000 karakter.'),

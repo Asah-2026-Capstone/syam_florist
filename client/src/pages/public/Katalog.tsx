@@ -109,7 +109,7 @@ export default function Katalog() {
             <p className="font-display text-headline-sm">Tidak menemukan model yang cocok?</p>
             <p className="mt-1 text-body-sm text-on-surface-variant">Ajukan pesanan custom dengan foto referensi Anda.</p>
             <Button asChild variant="secondary" className="mt-3 w-full">
-              <Link to="/pesan?jenis=custom">Pesan Custom</Link>
+              <Link to="/pesan/custom">Pesan Custom</Link>
             </Button>
           </div>
         </aside>

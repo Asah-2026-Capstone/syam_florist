@@ -32,6 +32,7 @@ enum Occasion {
   SIDANG
   PERNIKAHAN
   ULANG_TAHUN
+  ANNIVERSARY
   DUKA
   GRAND_OPENING
   UMUM
@@ -48,9 +49,45 @@ enum FulfillmentMethod {
 }
 
 enum PaymentStatus {
+  MENUNGGU_HARGA
   MENUNGGU_PEMBAYARAN
   DP
   LUNAS
+}
+
+enum CancelReason {
+  WAKTU_HABIS
+  DIBATALKAN_ADMIN
+  HARGA_DITOLAK
+  BUNGA_TIDAK_TERSEDIA
+}
+
+// Jenis rangkaian pesanan custom (Dekorasi Acara diarahkan ke WhatsApp, tidak lewat wizard)
+enum CustomKind {
+  BUKET
+  BUKET_UANG
+  BUNGA_MEJA
+  PAPAN
+  STANDING
+}
+
+enum CustomSize {
+  KECIL
+  SEDANG
+  BESAR
+}
+
+enum Wrapping {
+  KERTAS_KREM
+  KERTAS_PUTIH
+  SESUAI_REFERENSI
+  TERSERAH_FLORIST
+}
+
+// Buket uang: uang dibawa pelanggan, atau disediakan toko (masuk ke harga)
+enum MoneySource {
+  PELANGGAN
+  TOKO
 }
 
 enum OrderStatus {
@@ -87,19 +124,19 @@ model User {
 }
 
 model Product {
-  id          String     @id @default(cuid())
+  id          String      @id @default(cuid())
   name        String
-  slug        String     @unique
+  slug        String      @unique
   category    Category
   occasions   Occasion[]
   price       Int
-  description String     @db.Text
+  description String      @db.Text
   imageUrls   String[]
-  isAvailable Boolean    @default(true)
-  isPublished Boolean    @default(true)
-  soldCount   Int        @default(0)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  isAvailable Boolean     @default(true)
+  isPublished Boolean     @default(true)
+  soldCount   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
   orders      Order[]
   orderItems  OrderItem[]
 
@@ -137,15 +174,24 @@ model Order {
   paymentStatus       PaymentStatus     @default(MENUNGGU_PEMBAYARAN)
   orderStatus         OrderStatus       @default(MENUNGGU_KONFIRMASI)
   adminNote           String?           @db.Text
+  /// Ongkir pesanan yang diantar, diisi admin. totalPrice sudah termasuk ongkir; DP dihitung tanpa ongkir.
+  shippingFee         Int               @default(0)
+  /// Waktu admin mengirim harga final pesanan custom
+  priceSentAt         DateTime?
+  /// Batas unggah bukti: katalog = createdAt + 15 menit, custom = priceSentAt + 15 menit
+  paymentDeadline     DateTime?
+  cancelReason        CancelReason?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
   paymentProofs       PaymentProof[]
   statusLogs          OrderStatusLog[]
   waLogs              WhatsappLog[]
   items               OrderItem[]
+  customItems         CustomItem[]
   review              Review?
 
   @@index([paymentStatus])
+  @@index([paymentDeadline])
   @@index([orderStatus])
   @@index([pickupDate])
   @@index([createdAt])
@@ -165,6 +211,109 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+}
+
+// Satu rangkaian custom dalam pesanan. Harga perkiraan dihitung ulang di backend (shared/custom-estimate.ts).
+model CustomItem {
+  id                String             @id @default(cuid())
+  orderId           String
+  order             Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind              CustomKind
+  size              CustomSize
+  occasion          Occasion?
+  otherFlowers      String?            @db.VarChar(100)
+  wrapping          Wrapping?
+  /// Nama warna pita (buket bunga & buket uang)
+  ribbonColor       String?            @db.VarChar(40)
+  /// Khusus buket uang
+  moneyDenomination Int?
+  moneySheets       Int?
+  moneySource       MoneySource?
+  moneyWithFlowers  Boolean?
+  cardMessage       String?            @db.VarChar(150)
+  floristNote       String?            @db.VarChar(500)
+  estimateMin       Int
+  estimateMax       Int
+  finalPrice        Int?
+  adminNote         String?            @db.Text
+  createdAt         DateTime           @default(now())
+  flowers           CustomItemFlower[]
+  colors            CustomItemColor[]
+  photos            CustomItemPhoto[]
+
+  @@index([orderId])
+}
+
+model CustomItemFlower {
+  customItemId String
+  customItem   CustomItem @relation(fields: [customItemId], references: [id], onDelete: Cascade)
+  flowerId     String
+  flower       Flower     @relation(fields: [flowerId], references: [id], onDelete: Restrict)
+
+  @@id([customItemId, flowerId])
+  @@index([flowerId])
+}
+
+model CustomItemColor {
+  customItemId String
+  customItem   CustomItem @relation(fields: [customItemId], references: [id], onDelete: Cascade)
+  colorId      String
+  color        Color      @relation(fields: [colorId], references: [id], onDelete: Restrict)
+  /// 1 = warna utama, maksimal 3
+  rank         Int
+
+  @@id([customItemId, colorId])
+  @@unique([customItemId, rank])
+  @@index([colorId])
+}
+
+model CustomItemPhoto {
+  id           String     @id @default(cuid())
+  customItemId String
+  customItem   CustomItem @relation(fields: [customItemId], references: [id], onDelete: Cascade)
+  url          String
+
+  @@index([customItemId])
+}
+
+// Master pilihan pesanan custom. Bunga/warna yang sudah dipakai pesanan dinonaktifkan, bukan dihapus.
+model Flower {
+  id              String             @id @default(cuid())
+  name            String             @unique
+  meaning         String
+  /// Kunci ilustrasi SVG di frontend (mawar, lili, ...); kosong = ilustrasi umum
+  illustrationKey String?
+  /// Tambahan harga untuk bunga premium
+  surcharge       Int                @default(0)
+  sortOrder       Int                @default(0)
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  customItems     CustomItemFlower[]
+}
+
+model Color {
+  id          String            @id @default(cuid())
+  name        String            @unique
+  hex         String            @db.VarChar(7)
+  sortOrder   Int               @default(0)
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  customItems CustomItemColor[]
+}
+
+model CustomRate {
+  kind      CustomKind
+  size      CustomSize
+  basePrice Int
+  /// estimateMax = estimateMin × maxFactor
+  maxFactor Float      @default(1.35)
+  /// Keterangan ukuran, misalnya "±10–15 tangkai"
+  hint      String
+  updatedAt DateTime   @updatedAt
+
+  @@id([kind, size])
 }
 
 model PaymentProof {

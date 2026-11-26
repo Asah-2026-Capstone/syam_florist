@@ -217,7 +217,7 @@ export default function DetailProduk() {
                     Stok Habis
                   </Button>
                   <Button asChild size="lg" variant="outline">
-                    <Link to="/pesan?jenis=custom">Pesan Custom Serupa</Link>
+                    <Link to="/pesan/custom">Pesan Custom Serupa</Link>
                   </Button>
                 </>
               )}

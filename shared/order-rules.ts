@@ -2,6 +2,7 @@
 import type { Order, OrderItem, OrderStatus, PaymentStatus } from './types'
 
 const PAYMENT_RANK: Record<PaymentStatus, number> = {
+  MENUNGGU_HARGA: -1,
   MENUNGGU_PEMBAYARAN: 0,
   DP: 1,
   LUNAS: 2,
@@ -19,6 +20,9 @@ export function checkPaymentTransition(
 ): TransitionCheck {
   const from = order.paymentStatus
   if (from === to) return { allowed: false, message: 'Status pembayaran sudah sama.' }
+  // Menunggu Harga hanya keluar lewat Kirim Harga Final atau pembatalan, dan tidak bisa dimasuki kembali
+  if (from === 'MENUNGGU_HARGA') return { allowed: false, message: 'Kirim harga final pesanan custom terlebih dahulu.' }
+  if (to === 'MENUNGGU_HARGA') return { allowed: false, message: 'Status Menunggu Harga hanya diatur oleh sistem.' }
   if (order.orderStatus === 'DIBATALKAN') {
     return { allowed: false, message: 'Pesanan sudah dibatalkan. Buka kembali pesanan terlebih dahulu.' }
   }
@@ -44,6 +48,11 @@ export function checkOrderTransition(
 
   // Pesanan Dibatalkan hanya bisa dibuka kembali dengan alasan.
   if (from === 'DIBATALKAN') return { allowed: true, needsReason: true }
+
+  // Pesanan custom yang belum punya harga final hanya bisa menunggu atau dibatalkan
+  if (order.paymentStatus === 'MENUNGGU_HARGA' && to !== 'DIBATALKAN') {
+    return { allowed: false, message: 'Kirim harga final pesanan custom terlebih dahulu.' }
+  }
 
   if (to === 'SELESAI' && order.paymentStatus !== 'LUNAS' && !options.paidOnSite) {
     return {
@@ -79,6 +88,8 @@ export function nextOrderStatuses(from: OrderStatus): OrderStatus[] {
 
 export function nextPaymentStatuses(from: PaymentStatus): PaymentStatus[] {
   switch (from) {
+    case 'MENUNGGU_HARGA':
+      return []
     case 'MENUNGGU_PEMBAYARAN':
       return ['DP', 'LUNAS']
     case 'DP':
@@ -98,13 +109,23 @@ export function countsAsRevenue(order: Pick<Order, 'paymentStatus' | 'orderStatu
   return order.orderStatus !== 'DIBATALKAN' && (order.paymentStatus === 'DP' || order.paymentStatus === 'LUNAS')
 }
 
-/** Label tambahan yang tidak ada di enum: custom tanpa harga, dan bukti menunggu verifikasi */
+/** Harga barang tanpa ongkir */
+export function goodsTotal(order: Pick<Order, 'totalPrice' | 'shippingFee'>) {
+  return order.totalPrice - order.shippingFee
+}
+
+/** DP dihitung dari harga barang saja; ongkir dibayar bersama pelunasan */
+export function orderDpAmount(order: Pick<Order, 'totalPrice' | 'shippingFee'>, dpPercent: number) {
+  return dpAmount(goodsTotal(order), dpPercent)
+}
+
+/** Label tambahan: custom menunggu harga final, dan bukti menunggu verifikasi */
 export function derivedOrderFlags(
   order: Pick<Order, 'type' | 'totalPrice' | 'paymentStatus' | 'orderStatus'>,
   hasPendingProof = false,
 ) {
   return {
-    awaitingEstimate: order.type === 'CUSTOM' && order.totalPrice <= 0 && order.orderStatus !== 'DIBATALKAN',
+    awaitingEstimate: order.paymentStatus === 'MENUNGGU_HARGA' && order.orderStatus !== 'DIBATALKAN',
     awaitingVerification: hasPendingProof && order.paymentStatus !== 'LUNAS' && order.orderStatus !== 'DIBATALKAN',
   }
 }
@@ -116,7 +137,7 @@ export function hasPendingProof(
 ) {
   if (proofs.length === 0) return false
   const latestProof = Math.max(...proofs.map((p) => Date.parse(p.createdAt)))
-  const paymentValues = new Set<string>(['MENUNGGU_PEMBAYARAN', 'DP', 'LUNAS'])
+  const paymentValues = new Set<string>(['MENUNGGU_HARGA', 'MENUNGGU_PEMBAYARAN', 'DP', 'LUNAS'])
   const paymentLogs = logs.filter((l) => paymentValues.has(l.toValue))
   const latestChange = paymentLogs.length ? Math.max(...paymentLogs.map((l) => Date.parse(l.createdAt))) : 0
   return latestProof > latestChange
@@ -141,6 +162,7 @@ export function orderSummaryName(names: string[]) {
 /** Pesanan produk online yang belum mengunggah bukti transfer dalam waktu ini dibatalkan otomatis */
 export const PROOF_UPLOAD_MINUTES = 15
 
-export function proofUploadDeadline(createdAt: Date | string) {
-  return new Date(new Date(createdAt).getTime() + PROOF_UPLOAD_MINUTES * 60_000)
+/** Batas unggah bukti: 15 menit setelah pesanan katalog dibuat, atau setelah harga final custom dikirim */
+export function proofUploadDeadline(from: Date | string) {
+  return new Date(new Date(from).getTime() + PROOF_UPLOAD_MINUTES * 60_000)
 }

@@ -26,12 +26,58 @@ const validOrder = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
+const CUSTOM_ITEM = {
+  kind: 'BUKET',
+  size: 'SEDANG',
+  occasion: 'WISUDA',
+  flowerIds: ['flw_mawar', 'flw_anggrek'],
+  colorIds: ['clr_putih', 'clr_merah_muda'],
+  otherFlowers: 'eucalyptus',
+  wrapping: 'KERTAS_KREM',
+  cardMessage: 'Selamat wisuda!',
+}
+
+const customOrder = (item: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+  validOrder({
+    type: 'CUSTOM',
+    items: undefined,
+    cardMessage: undefined,
+    pickupDate: minDate('CUSTOM'),
+    customItems: [{ ...CUSTOM_ITEM, ...item }],
+    ...extra,
+  })
+
 async function adminAgent() {
   const agent = request.agent(app)
   const res = await agent.post('/api/admin/auth/login').send({ email: TEST_ADMIN.email, password: TEST_ADMIN.password })
   expect(res.status).toBe(200)
   return agent
 }
+
+// Produk khusus pengujian, terpisah dari katalog asli toko: ada yang tersembunyi, habis, dan harga tetap
+const TEST_PRODUCTS = [
+  { id: 'prd_pastel_sidang', name: 'Buket Pastel Sidang Mungil', slug: 'buket-pastel-sidang-mungil', category: 'BUKET_MAWAR', occasions: ['SIDANG'], price: 175000 },
+  { id: 'prd_mawar_oranye', name: 'Buket Mawar Oranye Sidang Ceria', slug: 'buket-mawar-oranye-sidang-ceria', category: 'BUKET_MAWAR', occasions: ['SIDANG'], price: 200000, isPublished: false },
+  { id: 'prd_mawar_pink_ultah', name: 'Buket Mawar Pink Ulang Tahun', slug: 'buket-mawar-pink-ulang-tahun', category: 'BUKET_MAWAR', occasions: ['ULANG_TAHUN'], price: 225000 },
+  { id: 'prd_buket_uang_nikah', name: 'Buket Uang Pernikahan', slug: 'buket-uang-pernikahan', category: 'BUKET_UANG', occasions: ['PERNIKAHAN'], price: 500000, isAvailable: false },
+  { id: 'prd_lili_campur', name: 'Buket Lili Campur', slug: 'buket-lili-campur', category: 'BUKET_LILI', occasions: ['UMUM'], price: 250000, description: 'Lili casablanca dan lili oriental.' },
+  { id: 'prd_casablanca_sidang', name: 'Buket Casablanca Sidang', slug: 'buket-casablanca-sidang', category: 'BUKET_LILI', occasions: ['SIDANG'], price: 300000 },
+] as const
+
+beforeAll(async () => {
+  for (const p of TEST_PRODUCTS) {
+    const data = {
+      description: 'Produk khusus pengujian otomatis.',
+      imageUrls: ['/images/products/buket-lily-pink-mewah.jpg'],
+      isAvailable: true,
+      isPublished: true,
+      soldCount: 0,
+      ...p,
+      occasions: [...p.occasions],
+    }
+    await prisma.product.upsert({ where: { id: p.id }, update: data, create: data })
+  }
+})
 
 afterEach(() => vi.restoreAllMocks())
 afterAll(() => prisma.$disconnect())
@@ -74,7 +120,10 @@ describe('katalog publik', () => {
   })
   it('filter kategori + acara digabung, pencarian tidak peka huruf besar', async () => {
     const res = await request(app).get('/api/products').query({ category: 'BUKET_MAWAR', occasion: 'SIDANG' })
-    expect(res.body.data.map((p: { slug: string }) => p.slug)).toEqual(['buket-pastel-sidang-mungil'])
+    const found = res.body.data as { slug: string; category: string; occasions: string[] }[]
+    expect(found.every((p) => p.category === 'BUKET_MAWAR' && p.occasions.includes('SIDANG'))).toBe(true)
+    expect(found.map((p) => p.slug)).toContain('buket-pastel-sidang-mungil')
+    expect(found.map((p) => p.slug)).not.toContain('buket-mawar-oranye-sidang-ceria')
     const search = await request(app).get('/api/products').query({ q: 'CASABLANCA' })
     expect(search.body.data.length).toBeGreaterThanOrEqual(2)
   })
@@ -105,8 +154,7 @@ describe('pemesanan', () => {
     expect(Object.keys(res.body.error.fields)).toEqual(expect.arrayContaining(['pickupDate', 'pickupTime', 'customerPhone', 'deliveryAddress']))
   })
   it('custom minimal H+2 dan maksimal 60 hari', async () => {
-    const custom = { type: 'CUSTOM', productId: undefined, customBaseCategory: 'BUKET_MAWAR', customFlowerType: 'Mawar putih', customColor: 'Putih' }
-    const tooSoon = await request(app).post('/api/orders').send(validOrder({ ...custom, pickupDate: minDate('PRODUK') }))
+    const tooSoon = await request(app).post('/api/orders').send(customOrder({}, { pickupDate: minDate('PRODUK') }))
     expect(tooSoon.body.error.fields.pickupDate).toMatch(/H\+2/)
     const tooLate = await request(app).post('/api/orders').send(validOrder({ pickupDate: addDays(todayWib(), 61) }))
     expect(tooLate.body.error.fields.pickupDate).toMatch(/60 hari/)
@@ -131,14 +179,9 @@ describe('pemesanan', () => {
     const order = await prisma.order.findUnique({ where: { code } })
     expect(order).toMatchObject({ unitPrice: 350000, totalPrice: 700000, customerPhone: '6281234567890', paymentStatus: 'MENUNGGU_PEMBAYARAN', orderStatus: 'MENUNGGU_KONFIRMASI' })
   })
-  it('pesanan custom dibuat dengan harga Rp 0 (Menunggu Estimasi)', async () => {
-    const res = await request(app)
-      .post('/api/orders')
-      .send(validOrder({ type: 'CUSTOM', productId: undefined, customBaseCategory: 'BUKET_LILI', customFlowerType: 'Lili putih', customColor: 'Putih', pickupDate: minDate('CUSTOM') }))
-    expect(res.status).toBe(201)
-    const summary = await request(app).get(`/api/orders/${res.body.data.code}`)
-    expect(summary.body.data.order.totalPrice).toBe(0)
-    expect(summary.body.data.awaitingEstimate).toBe(true)
+  it('katalog: batas bayar tersimpan 15 menit sejak pesanan dibuat', async () => {
+    const order = await prisma.order.findUniqueOrThrow({ where: { code } })
+    expect(order.paymentDeadline!.getTime() - order.createdAt.getTime()).toBe(15 * 60_000)
   })
   it('ringkasan pesanan berisi rekening dan DP 50%', async () => {
     const res = await request(app).get(`/api/orders/${code.toLowerCase()}`)
@@ -340,15 +383,10 @@ describe('admin: pesanan & status', () => {
     expect(pay.status).toBe(409)
   })
 
-  it('harga final custom & catatan admin', async () => {
-    const custom = await prisma.order.findFirstOrThrow({ where: { type: 'CUSTOM' } })
-    expect((await agent.patch(`/api/admin/orders/${custom.id}/payment-status`).send({ to: 'DP', amountPaid: 10000 })).status).toBe(409)
-    expect((await agent.patch(`/api/admin/orders/${custom.id}/custom-price`).send({ price: 450500 })).status).toBe(400)
-    const price = await agent.patch(`/api/admin/orders/${custom.id}/custom-price`).send({ price: 450000 })
-    expect(price.body.data).toMatchObject({ totalPrice: 450000, awaitingEstimate: false })
-    const note = await agent.patch(`/api/admin/orders/${custom.id}/note`).send({ note: 'Sudah dikonfirmasi lewat WhatsApp.' })
+  it('catatan admin & harga final hanya untuk pesanan custom', async () => {
+    const note = await agent.patch(`/api/admin/orders/${orderId}/note`).send({ note: 'Sudah dikonfirmasi lewat WhatsApp.' })
     expect(note.body.data.adminNote).toBe('Sudah dikonfirmasi lewat WhatsApp.')
-    const notCustom = await agent.patch(`/api/admin/orders/${orderId}/custom-price`).send({ price: 100000 })
+    const notCustom = await agent.patch(`/api/admin/orders/${orderId}/custom-price`).send({ items: [{ id: 'x', finalPrice: 100000 }] })
     expect(notCustom.status).toBe(403)
   })
 
@@ -606,8 +644,18 @@ describe('notifikasi WhatsApp', () => {
 })
 
 describe('pembatalan otomatis pesanan tanpa bukti transfer', () => {
-  const backdate = (code: string, minutes: number) =>
-    prisma.order.update({ where: { code }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } })
+  // Geser waktu pesanan ke belakang; batas bayar (bila ada) ikut bergeser sejauh yang sama
+  const backdate = async (code: string, minutes: number) => {
+    const order = await prisma.order.findUniqueOrThrow({ where: { code } })
+    const shift = Date.now() - minutes * 60_000 - order.createdAt.getTime()
+    await prisma.order.update({
+      where: { code },
+      data: {
+        createdAt: new Date(order.createdAt.getTime() + shift),
+        paymentDeadline: order.paymentDeadline ? new Date(order.paymentDeadline.getTime() + shift) : null,
+      },
+    })
+  }
   const newOrder = async (extra: Record<string, unknown> = {}) => (await request(app).post('/api/orders').send(validOrder(extra))).body.data.code as string
 
   it('pesanan baru punya batas 15 menit; lewat batas dibatalkan "Sistem" dan bukti ditolak', async () => {
@@ -625,6 +673,7 @@ describe('pembatalan otomatis pesanan tanpa bukti transfer', () => {
     expect(expired.proofDeadline).toBeNull()
     const order = await prisma.order.findUniqueOrThrow({ where: { code }, include: { statusLogs: true } })
     expect(order.statusLogs).toMatchObject([{ fromValue: 'MENUNGGU_KONFIRMASI', toValue: 'DIBATALKAN', actor: 'Sistem' }])
+    expect(order.cancelReason).toBe('WAKTU_HABIS')
 
     const proof = await request(app)
       .post(`/api/orders/${code}/proofs`)
@@ -638,7 +687,7 @@ describe('pembatalan otomatis pesanan tanpa bukti transfer', () => {
   it('tidak membatalkan pesanan yang sudah mengunggah bukti, pesanan custom, atau yang dibuka kembali admin', async () => {
     const withProof = await newOrder()
     await request(app).post(`/api/orders/${withProof}/proofs`).field('amount', '175000').field('transferAt', todayWib()).attach('file', PNG, 'bukti.png')
-    const custom = await newOrder({ type: 'CUSTOM', customBaseCategory: 'BUKET_LILI', customFlowerType: 'Lili', customColor: 'Putih', pickupDate: minDate('CUSTOM') })
+    const custom = (await request(app).post('/api/orders').send(customOrder())).body.data.code as string
     const reopened = await newOrder()
     await backdate(reopened, 16)
     await request(app).get(`/api/orders/${reopened}`)
@@ -650,6 +699,254 @@ describe('pembatalan otomatis pesanan tanpa bukti transfer', () => {
     await agent.get('/api/admin/orders')
     const statuses = await prisma.order.findMany({ where: { code: { in: [withProof, custom, reopened] } }, select: { orderStatus: true } })
     expect(statuses.every((o) => o.orderStatus === 'MENUNGGU_KONFIRMASI')).toBe(true)
+  })
+})
+
+describe('pesanan custom (docs/SPEK-CUSTOM.md)', () => {
+  let agent: request.Agent
+  beforeAll(async () => {
+    agent = await adminAgent()
+  })
+  afterEach(async () => {
+    await flushWhatsapp()
+    env.WA_GATEWAY_TOKEN = undefined
+  })
+  const create = async (item: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => {
+    const res = await request(app).post('/api/orders').send(customOrder(item, extra))
+    expect(res.status).toBe(201)
+    return prisma.order.findUniqueOrThrow({ where: { code: res.body.data.code }, include: { customItems: true } })
+  }
+
+  it('opsi: bunga & warna aktif berurutan, 12 tarif; bunga nonaktif disembunyikan', async () => {
+    const res = await request(app).get('/api/custom/options')
+    expect(res.status).toBe(200)
+    expect(res.body.data.flowers.map((f: { name: string }) => f.name)).toEqual(['Mawar', 'Lili', 'Tulip', 'Matahari', 'Krisan', 'Anggrek', "Baby's breath", 'Hortensia'])
+    expect(res.body.data.flowers[0]).toMatchObject({ id: 'flw_mawar', meaning: 'Cinta & apresiasi', illustrationKey: 'mawar', surcharge: 0 })
+    expect(res.body.data.colors).toHaveLength(9)
+    expect(res.body.data.rates).toHaveLength(15)
+    expect(res.body.data.rates).toContainEqual({ kind: 'BUKET', size: 'SEDANG', basePrice: 325000, maxFactor: 1.35, hint: '±10–15 tangkai' })
+  })
+
+  it('validasi: tanpa bunga, 4 warna, warna dobel, Dekorasi bukan jenis custom', async () => {
+    const noFlower = await request(app).post('/api/orders').send(customOrder({ flowerIds: [] }))
+    expect(noFlower.body.error.fields['customItems.0.flowerIds']).toMatch(/minimal satu bunga/)
+    const fourColors = await request(app).post('/api/orders').send(customOrder({ colorIds: ['clr_merah', 'clr_putih', 'clr_kuning', 'clr_ungu'] }))
+    expect(fourColors.body.error.fields['customItems.0.colorIds']).toMatch(/Maksimal 3 warna/)
+    const dupColor = await request(app).post('/api/orders').send(customOrder({ colorIds: ['clr_merah', 'clr_merah'] }))
+    expect(dupColor.status).toBe(400)
+    const decor = await request(app).post('/api/orders').send(customOrder({ kind: 'DEKORASI_ACARA' }))
+    expect(decor.body.error.fields['customItems.0.kind']).toBeTruthy()
+    const noItem = await request(app).post('/api/orders').send(customOrder({}, { customItems: [] }))
+    expect(noItem.body.error.fields.items).toMatch(/produk atau rangkaian custom/)
+    // Buket uang wajib pecahan, jumlah lembar, dan asal uang
+    const money = await request(app).post('/api/orders').send(customOrder({ kind: 'BUKET_UANG', flowerIds: [], colorIds: [] }))
+    expect(money.body.error.fields).toMatchObject({
+      'customItems.0.moneyDenomination': expect.any(String),
+      'customItems.0.moneySheets': expect.any(String),
+      'customItems.0.moneySource': expect.any(String),
+    })
+  })
+
+  it('papan tanpa pilih bunga/warna; buket uang menambah uang dari toko ke perkiraan', async () => {
+    const papan = await create({ kind: 'PAPAN', size: 'KECIL', flowerIds: [], colorIds: [], wrapping: 'KERTAS_KREM', ribbonColorId: 'clr_merah' })
+    // Papan tidak punya wrapping/pita
+    expect(papan.customItems[0]).toMatchObject({ kind: 'PAPAN', estimateMin: 650000, estimateMax: 900000, wrapping: null, ribbonColor: null })
+
+    const uang = await create({
+      kind: 'BUKET_UANG',
+      size: 'SEDANG',
+      flowerIds: ['flw_anggrek'],
+      colorIds: [],
+      wrapping: 'SESUAI_REFERENSI',
+      ribbonColorId: 'clr_krem',
+      moneyDenomination: 10000,
+      moneySheets: 50,
+      moneySource: 'TOKO',
+      moneyWithFlowers: true,
+    })
+    // (150.000 jasa + 50.000 bunga segar) → 200.000–275.000, ditambah uang 500.000; bunga pilihan diabaikan
+    expect(uang.customItems[0]).toMatchObject({
+      kind: 'BUKET_UANG',
+      estimateMin: 700000,
+      estimateMax: 775000,
+      wrapping: 'SESUAI_REFERENSI',
+      ribbonColor: 'Krem',
+      moneyDenomination: 10000,
+      moneySheets: 50,
+      moneySource: 'TOKO',
+      moneyWithFlowers: true,
+    })
+  })
+
+  it('dibuat Menunggu Harga: perkiraan dihitung ulang di server, warna berurutan, tanpa hitung mundur', async () => {
+    // Harga dari browser diabaikan
+    const order = await create({ estimateMin: 1000, estimateMax: 2000 }, { totalPrice: 5000 })
+    expect(order).toMatchObject({ type: 'CUSTOM', paymentStatus: 'MENUNGGU_HARGA', totalPrice: 0, paymentDeadline: null, cardMessage: null })
+    // Buket sedang 325.000 + anggrek 75.000 = 400.000; × 1,35 = 540.000 → 550.000
+    expect(order.customItems[0]).toMatchObject({ kind: 'BUKET', size: 'SEDANG', occasion: 'WISUDA', estimateMin: 400000, estimateMax: 550000, cardMessage: 'Selamat wisuda!' })
+
+    const summary = (await request(app).get(`/api/orders/${order.code}`)).body.data
+    expect(summary).toMatchObject({ awaitingEstimate: true, proofDeadline: null, estimate: { min: 400000, max: 550000 } })
+    expect(summary.order.customItems[0].colors).toEqual([
+      { id: 'clr_putih', name: 'Putih', hex: '#FFFDF8', rank: 1 },
+      { id: 'clr_merah_muda', name: 'Merah muda', hex: '#E58FA4', rank: 2 },
+    ])
+    expect(summary.order.customItems[0].flowers.map((f: { name: string }) => f.name)).toEqual(['Mawar', 'Anggrek'])
+
+    const proof = await request(app).post(`/api/orders/${order.code}/proofs`).field('amount', '200000').field('transferAt', todayWib()).attach('file', PNG, 'bukti.png')
+    expect(proof.status).toBe(403)
+    expect(proof.body.error.message).toMatch(/Harga final pesanan custom belum dikirim/)
+  })
+
+  it('bunga yang dinonaktifkan saat pelanggan memilih ditolak dengan namanya', async () => {
+    await prisma.flower.update({ where: { id: 'flw_tulip' }, data: { isActive: false } })
+    try {
+      const res = await request(app).post('/api/orders').send(customOrder({ flowerIds: ['flw_mawar', 'flw_tulip'] }))
+      expect(res.status).toBe(409)
+      expect(res.body.error).toMatchObject({ code: 'PRODUCT_UNAVAILABLE', fields: { 'customItems.0.flowerIds': expect.any(String) } })
+      expect(res.body.error.message).toContain('Tulip')
+    } finally {
+      await prisma.flower.update({ where: { id: 'flw_tulip' }, data: { isActive: true } })
+    }
+  })
+
+  it('Menunggu Harga hanya bisa dikirimi harga final atau dibatalkan', async () => {
+    const order = await create()
+    expect((await agent.patch(`/api/admin/orders/${order.id}/payment-status`).send({ to: 'DP', amountPaid: 10000 })).status).toBe(409)
+    // Menunggu Harga tidak bisa dipilih manual (ditolak validator)
+    expect((await agent.patch(`/api/admin/orders/${order.id}/payment-status`).send({ to: 'MENUNGGU_HARGA' })).status).toBe(400)
+    expect((await agent.patch(`/api/admin/orders/${order.id}/order-status`).send({ to: 'DIPROSES' })).status).toBe(409)
+    const cancel = await agent
+      .patch(`/api/admin/orders/${order.id}/order-status`)
+      .send({ to: 'DIBATALKAN', reason: 'Pelanggan tidak setuju dengan harga.', cancelReason: 'HARGA_DITOLAK' })
+    expect(cancel.status).toBe(200)
+    expect(cancel.body.data).toMatchObject({ orderStatus: 'DIBATALKAN', cancelReason: 'HARGA_DITOLAK', awaitingEstimate: false })
+    expect((await agent.patch(`/api/admin/orders/${order.id}/order-status`).send({ to: 'DIBATALKAN', reason: 'x', cancelReason: 'WAKTU_HABIS' })).status).toBe(400)
+  })
+
+  it('dashboard: jumlah & daftar Menunggu Harga (terlama dulu); filter daftar pesanan', async () => {
+    const dash = (await agent.get('/api/admin/dashboard')).body.data
+    expect(dash.awaitingPrice).toBeGreaterThanOrEqual(1)
+    expect(dash.awaitingPriceOrders.every((o: { paymentStatus: string }) => o.paymentStatus === 'MENUNGGU_HARGA')).toBe(true)
+    const times = dash.awaitingPriceOrders.map((o: { createdAt: string }) => o.createdAt)
+    expect(times).toEqual([...times].sort())
+    // Filter daftar juga memuat pesanan yang dibatalkan sebelum diberi harga; dashboard hanya yang masih aktif
+    const list = (await agent.get('/api/admin/orders').query({ paymentStatus: 'MENUNGGU_HARGA', pageSize: 50 })).body.data
+    expect(list.items.every((o: { paymentStatus: string }) => o.paymentStatus === 'MENUNGGU_HARGA')).toBe(true)
+    expect(list.items.filter((o: { orderStatus: string }) => o.orderStatus !== 'DIBATALKAN')).toHaveLength(dash.awaitingPrice)
+  })
+
+  it('kirim harga final: validasi, ongkir, hitung mundur 15 menit, WhatsApp, lalu terkunci', async () => {
+    const order = await create({}, { method: 'DIANTAR', deliveryAddress: 'Jl. Margonda Raya No. 88, Beji, Depok' })
+    const itemId = order.customItems[0].id
+    const url = `/api/admin/orders/${order.id}/custom-price`
+
+    expect((await agent.patch(url).send({ items: [{ id: 'lain', finalPrice: 450000 }], shippingFee: 25000 })).status).toBe(400)
+    expect((await agent.patch(url).send({ items: [{ id: itemId, finalPrice: 450500 }], shippingFee: 25000 })).status).toBe(400)
+    const noFee = await agent.patch(url).send({ items: [{ id: itemId, finalPrice: 450000 }] })
+    expect(noFee.body.error.fields.shippingFee).toMatch(/Ongkir wajib/)
+    // Di luar perkiraan 400.000–550.000 wajib disertai catatan
+    const outside = await agent.patch(url).send({ items: [{ id: itemId, finalPrice: 600000 }], shippingFee: 25000 })
+    expect(outside.body.error.fields['items.0.note']).toMatch(/di luar perkiraan/)
+
+    env.WA_GATEWAY_TOKEN = 'token-pengujian'
+    const sent: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sent.push(new URLSearchParams(String(init?.body)).get('message')!)
+      return new Response(JSON.stringify({ status: true }), { status: 200 })
+    })
+    const before = Date.now()
+    const ok = await agent
+      .patch(url)
+      .send({ items: [{ id: itemId, finalPrice: 600000, note: 'Hortensia diganti krisan biru karena stok kosong.' }], shippingFee: 25000 })
+    expect(ok.status).toBe(200)
+    expect(ok.body.data).toMatchObject({ paymentStatus: 'MENUNGGU_PEMBAYARAN', totalPrice: 625000, unitPrice: 600000, shippingFee: 25000, awaitingEstimate: false })
+    expect(ok.body.data.customItems[0]).toMatchObject({ finalPrice: 600000, adminNote: 'Hortensia diganti krisan biru karena stok kosong.' })
+    const deadline = Date.parse(ok.body.data.paymentDeadline) - Date.parse(ok.body.data.priceSentAt)
+    expect(deadline).toBe(15 * 60_000)
+    expect(Date.parse(ok.body.data.priceSentAt)).toBeGreaterThanOrEqual(before - 1000)
+    expect(ok.body.data.statusLogs[0]).toMatchObject({ fromValue: 'MENUNGGU_HARGA', toValue: 'MENUNGGU_PEMBAYARAN' })
+
+    await flushWhatsapp()
+    expect(sent).toHaveLength(1)
+    // DP 50% dari harga barang (600.000), tanpa ongkir
+    expect(sent[0]).toContain('Harga: Rp 600.000')
+    expect(sent[0]).toContain('Ongkir: Rp 25.000')
+    expect(sent[0]).toContain('Total: Rp 625.000')
+    expect(sent[0]).toContain('DP 50%: Rp 300.000')
+    expect(sent[0]).toContain('Hortensia diganti krisan biru')
+    expect(sent[0]).toContain(`/pesan/sukses/${order.code}`)
+
+    const summary = (await request(app).get(`/api/orders/${order.code}`)).body.data
+    expect(summary).toMatchObject({ dpAmount: 300000, proofDeadline: ok.body.data.paymentDeadline })
+
+    const again = await agent.patch(url).send({ items: [{ id: itemId, finalPrice: 500000 }], shippingFee: 0 })
+    expect(again.status).toBe(409)
+  })
+
+  it('pesanan campuran: katalog + custom mengikuti alur custom; total = katalog + harga final', async () => {
+    const second = { kind: 'PAPAN', size: 'KECIL', flowerIds: ['flw_krisan'], colorIds: ['clr_kuning'] }
+    const res = await request(app)
+      .post('/api/orders')
+      .send(
+        customOrder(
+          {},
+          {
+            type: 'PRODUK', // diabaikan: ada item custom → CUSTOM
+            items: [{ productId: 'prd_lili_campur', quantity: 1 }],
+            customItems: [CUSTOM_ITEM, second],
+            cardMessage: 'Untuk produk katalog',
+          },
+        ),
+      )
+    expect(res.status).toBe(201)
+    const order = await prisma.order.findUniqueOrThrow({ where: { code: res.body.data.code }, include: { customItems: true, items: true } })
+    expect(order).toMatchObject({ type: 'CUSTOM', paymentStatus: 'MENUNGGU_HARGA', totalPrice: 250000, quantity: 3, paymentDeadline: null, cardMessage: 'Untuk produk katalog' })
+    expect(order.productNameSnapshot).toBe('Custom: Buket bunga sedang + 2 produk lain')
+    expect(order.items).toHaveLength(1)
+    expect(order.customItems).toHaveLength(2)
+
+    // Perkiraan: 250.000 + (400.000–550.000) + papan kecil (650.000–900.000)
+    const summary = (await request(app).get(`/api/orders/${order.code}`)).body.data
+    expect(summary.estimate).toEqual({ min: 1300000, max: 1700000 })
+
+    // H+2 berlaku walau ada produk katalog
+    const soon = await request(app).post('/api/orders').send(customOrder({}, { items: [{ productId: 'prd_lili_campur', quantity: 1 }], pickupDate: minDate('PRODUK') }))
+    expect(soon.body.error.fields.pickupDate).toMatch(/H\+2/)
+
+    const sent = await agent.patch(`/api/admin/orders/${order.id}/custom-price`).send({
+      items: order.customItems.map((c, i) => ({ id: c.id, finalPrice: i === 0 ? 450000 : 700000 })),
+    })
+    expect(sent.status).toBe(200)
+    expect(sent.body.data).toMatchObject({ totalPrice: 1400000, unitPrice: 0, paymentStatus: 'MENUNGGU_PEMBAYARAN' })
+    expect((await request(app).get(`/api/orders/${order.code}`)).body.data.dpAmount).toBe(700000)
+  })
+
+  it('harga final tanpa bukti bayar dalam 15 menit dibatalkan otomatis', async () => {
+    const order = await create()
+    await agent.patch(`/api/admin/orders/${order.id}/custom-price`).send({ items: [{ id: order.customItems[0].id, finalPrice: 450000 }] })
+    await prisma.order.update({ where: { id: order.id }, data: { paymentDeadline: new Date(Date.now() - 1000) } })
+    const summary = (await request(app).get(`/api/orders/${order.code}`)).body.data
+    expect(summary.order).toMatchObject({ orderStatus: 'DIBATALKAN', cancelReason: 'WAKTU_HABIS' })
+  })
+
+  it('ongkir pesanan katalog: hanya diantar, total naik, DP tetap dari harga barang', async () => {
+    const pickup = await request(app).post('/api/orders').send(validOrder())
+    const pickupId = (await prisma.order.findUniqueOrThrow({ where: { code: pickup.body.data.code } })).id
+    expect((await agent.patch(`/api/admin/orders/${pickupId}/shipping-fee`).send({ shippingFee: 20000 })).status).toBe(403)
+
+    const res = await request(app).post('/api/orders').send(validOrder({ method: 'DIANTAR', deliveryAddress: 'Jl. Margonda Raya No. 88, Beji, Depok' }))
+    const code = res.body.data.code
+    const id = (await prisma.order.findUniqueOrThrow({ where: { code } })).id
+    expect((await agent.patch(`/api/admin/orders/${id}/shipping-fee`).send({ shippingFee: -1000 })).status).toBe(400)
+    const fee = await agent.patch(`/api/admin/orders/${id}/shipping-fee`).send({ shippingFee: 30000 })
+    expect(fee.body.data).toMatchObject({ shippingFee: 30000, totalPrice: 380000 })
+    const changed = await agent.patch(`/api/admin/orders/${id}/shipping-fee`).send({ shippingFee: 20000 })
+    expect(changed.body.data).toMatchObject({ shippingFee: 20000, totalPrice: 370000 })
+    expect((await request(app).get(`/api/orders/${code}`)).body.data.dpAmount).toBe(175000)
+
+    await agent.patch(`/api/admin/orders/${id}/payment-status`).send({ to: 'LUNAS' })
+    expect((await agent.patch(`/api/admin/orders/${id}/shipping-fee`).send({ shippingFee: 0 })).status).toBe(403)
   })
 })
 

@@ -13,15 +13,14 @@ import {
   PackageSearch,
   RotateCcw,
   Send,
-  Tag,
   XCircle,
 } from 'lucide-react'
+import { CustomItemsCard, SendPriceCard, ShippingFeeCard } from '@/components/admin/custom-order-panels'
 import { ORDER_ACTION_LABEL, OrderStatusDialog, PaymentStatusDialog } from '@/components/admin/status-dialogs'
 import { Field } from '@/components/shared/field'
-import { RupiahInput, WhatsappIcon, whatsappLink } from '@/components/shared/misc'
+import { WhatsappIcon, whatsappLink } from '@/components/shared/misc'
 import { EmptyState, ErrorState } from '@/components/shared/states'
 import {
-  AwaitingEstimateBadge,
   AwaitingVerificationBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
@@ -41,10 +40,9 @@ import { formatDate, formatDateTime, formatPhone, formatRupiah } from '@/lib/for
 import { CATEGORY_LABEL, METHOD_LABEL, ORDER_TYPE_LABEL, PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL, statusValueLabel } from '@/lib/labels'
 import { nextOrderStatuses, nextPaymentStatuses } from '@/lib/order-rules'
 import type { OrderStatus, PaymentStatus } from '@/lib/types'
-import { adminNoteSchema, customPriceSchema } from '@/lib/validation'
-import { cn } from '@/lib/utils'
+import { adminNoteSchema } from '@/lib/validation'
 
-const PAYMENT_RANK: Record<PaymentStatus, number> = { MENUNGGU_PEMBAYARAN: 0, DP: 1, LUNAS: 2 }
+const PAYMENT_RANK: Record<PaymentStatus, number> = { MENUNGGU_HARGA: -1, MENUNGGU_PEMBAYARAN: 0, DP: 1, LUNAS: 2 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -126,7 +124,11 @@ function PaymentPanel({ order, onPayment }: { order: AdminOrderDetail; onPayment
             <dd className="text-label-lg tabular-nums text-secondary">{formatRupiah(remaining)}</dd>
           </div>
         </dl>
-        <p className="text-body-sm text-on-surface-variant">Metode: {PAYMENT_METHOD_LABEL[order.paymentMethod]}</p>
+        <p className="text-body-sm text-on-surface-variant">
+          Metode: {PAYMENT_METHOD_LABEL[order.paymentMethod]}
+          {order.shippingFee > 0 && ` · termasuk ongkir ${formatRupiah(order.shippingFee)}`}
+          {order.priceSentAt && ` · harga final dikirim ${formatDateTime(order.priceSentAt)}`}
+        </p>
 
         <div className="flex flex-col gap-2">
           <h3 className="font-body text-label-lg">Bukti transfer</h3>
@@ -225,43 +227,6 @@ function OrderStatusPanel({ order, onStatus }: { order: AdminOrderDetail; onStat
             Batalkan Pesanan
           </Button>
         )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function CustomPriceCard({ order }: { order: AdminOrderDetail }) {
-  const { price } = useOrderMutations(order.id)
-  const [value, setValue] = React.useState(order.totalPrice || 0)
-  const [error, setError] = React.useState<string>()
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const r = customPriceSchema.safeParse({ price: value })
-    if (!r.success) return setError(r.error.issues[0].message)
-    setError(undefined)
-    price.mutate(r.data.price, {
-      onSuccess: () => toast.success('Harga final disimpan', { description: 'Estimasi harga dikirim ke WhatsApp pelanggan.' }),
-      onError: (err) => toast.error('Harga gagal disimpan', { description: errorMessage(err) }),
-    })
-  }
-  return (
-    <Card className={cn(order.awaitingEstimate && 'border-secondary')}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Tag className="size-5 text-secondary" aria-hidden="true" />
-          Harga Final Custom
-        </CardTitle>
-        <CardDescription>{order.awaitingEstimate ? 'Pelanggan menunggu estimasi harga.' : 'Ubah bila ada perubahan permintaan.'}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} noValidate className="flex flex-col gap-3">
-          <Field id="custom-price" label="Harga final" required error={error} hint="Minimal Rp 10.000, kelipatan Rp 1.000.">
-            {(p) => <RupiahInput {...p} value={value} onChange={setValue} />}
-          </Field>
-          <Button type="submit" variant="secondary" loading={price.isPending} loadingText="Menyimpan...">
-            Simpan Harga
-          </Button>
-        </form>
       </CardContent>
     </Card>
   )
@@ -402,7 +367,6 @@ export default function DetailPesanan() {
           <SourceBadge source={order.source} />
           <PaymentStatusBadge status={order.paymentStatus} />
           <OrderStatusBadge status={order.orderStatus} />
-          {order.awaitingEstimate && <AwaitingEstimateBadge />}
         </div>
       </div>
 
@@ -414,9 +378,12 @@ export default function DetailPesanan() {
             </CardHeader>
             <CardContent>
               <dl>
-                <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
-                {order.items.length > 1 ? (
-                  <Row label={`Produk (${order.quantity} item)`}>
+                <Row label="Jenis">
+                  {ORDER_TYPE_LABEL[order.type]}
+                  {order.customItems.length > 0 && order.items.length > 0 && ' (campuran dengan produk katalog)'}
+                </Row>
+                {order.customItems.length > 0 && order.items.length === 0 ? null : order.items.length > 1 || order.customItems.length > 0 ? (
+                  <Row label={`Produk katalog (${order.items.reduce((s, i) => s + i.quantity, 0)} item)`}>
                     <ul className="flex flex-col gap-2">
                       {order.items.map((item) => (
                         <li key={item.id} className="flex justify-between gap-3">
@@ -453,7 +420,8 @@ export default function DetailPesanan() {
                     </Row>
                   </>
                 )}
-                {order.type === 'CUSTOM' && (
+                {/* Pesanan custom lama tanpa item custom */}
+                {order.type === 'CUSTOM' && order.customItems.length === 0 && (
                   <>
                     {order.customBaseCategory && <Row label="Kategori dasar">{CATEGORY_LABEL[order.customBaseCategory]}</Row>}
                     {order.customFlowerType && <Row label="Jenis bunga">{order.customFlowerType}</Row>}
@@ -483,10 +451,12 @@ export default function DetailPesanan() {
                 </Row>
                 <Row label="Penerimaan">{METHOD_LABEL[order.method]}</Row>
                 {order.deliveryAddress && <Row label="Alamat">{order.deliveryAddress}</Row>}
-                {order.cardMessage && <Row label="Ucapan kartu">“{order.cardMessage}”</Row>}
+                {order.cardMessage && <Row label={order.customItems.length ? 'Ucapan (produk katalog)' : 'Ucapan kartu'}>“{order.cardMessage}”</Row>}
               </dl>
             </CardContent>
           </Card>
+
+          {order.customItems.length > 0 && <CustomItemsCard order={order} onPreview={setRefPreview} />}
 
           {(order.referenceText || order.referenceImageUrls.length > 0) && (
             <Card>
@@ -547,9 +517,16 @@ export default function DetailPesanan() {
         </div>
 
         <div className="flex flex-col gap-5 lg:col-span-5">
-          {order.type === 'CUSTOM' && order.orderStatus !== 'DIBATALKAN' && <CustomPriceCard key={order.totalPrice} order={order} />}
-          <PaymentPanel order={order} onPayment={setPaymentTarget} />
-          <OrderStatusPanel order={order} onStatus={setStatusTarget} />
+          {order.awaitingEstimate ? (
+            // Menunggu harga: satu-satunya aksi adalah kirim harga final atau batalkan
+            <SendPriceCard order={order} onCancel={() => setStatusTarget('DIBATALKAN')} />
+          ) : (
+            <>
+              <PaymentPanel order={order} onPayment={setPaymentTarget} />
+              {order.method === 'DIANTAR' && order.orderStatus !== 'DIBATALKAN' && <ShippingFeeCard key={order.shippingFee} order={order} />}
+              <OrderStatusPanel order={order} onStatus={setStatusTarget} />
+            </>
+          )}
           <WhatsappCard order={order} />
         </div>
       </div>

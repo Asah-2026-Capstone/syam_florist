@@ -11,9 +11,14 @@ import { Textarea } from '@/components/ui/textarea'
 import type { AdminOrderDetail } from '@/lib/api/admin'
 import { errorMessage } from '@/lib/api/errors'
 import { formatRupiah } from '@/lib/format'
-import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels'
+import { CANCEL_REASON_LABEL, ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels'
 import { checkOrderTransition, checkPaymentTransition, dpAmount } from '@/lib/order-rules'
-import type { OrderStatus, PaymentStatus } from '@/lib/types'
+import type { CancelReason, OrderStatus, PaymentStatus } from '@/lib/types'
+import { FilterChip } from '@/components/shared/filter-chip'
+
+/** Alasan yang bisa dipilih admin (Waktu habis hanya diisi sistem) */
+const ADMIN_CANCEL_REASONS = ['BUNGA_TIDAK_TERSEDIA', 'HARGA_DITOLAK', 'DIBATALKAN_ADMIN'] as const
+type AdminCancelReason = (typeof ADMIN_CANCEL_REASONS)[number]
 import { statusReasonSchema } from '@/lib/validation'
 
 interface MutationLike<TInput> {
@@ -137,19 +142,22 @@ export function OrderStatusDialog({
   order: AdminOrderDetail
   target: OrderStatus | null
   onClose: () => void
-  mutation: MutationLike<{ to: OrderStatus; reason?: string; paidOnSite?: boolean }>
+  mutation: MutationLike<{ to: OrderStatus; reason?: string; paidOnSite?: boolean; cancelReason?: CancelReason }>
 }) {
   const [reason, setReason] = React.useState('')
   const [paidOnSite, setPaidOnSite] = React.useState(false)
+  const [cancelReason, setCancelReason] = React.useState<AdminCancelReason>('DIBATALKAN_ADMIN')
   const [errors, setErrors] = React.useState<{ reason?: string; paidOnSite?: string }>({})
 
   React.useEffect(() => {
     if (target) {
       setReason('')
       setPaidOnSite(false)
+      // Pesanan custom yang belum diberi harga paling sering batal karena bunga atau harga
+      setCancelReason(order.paymentStatus === 'MENUNGGU_HARGA' ? 'BUNGA_TIDAK_TERSEDIA' : 'DIBATALKAN_ADMIN')
       setErrors({})
     }
-  }, [target])
+  }, [target, order.paymentStatus])
 
   if (!target) return null
   const reopening = order.orderStatus === 'DIBATALKAN'
@@ -170,7 +178,12 @@ export function OrderStatusDialog({
     setErrors(next)
     if (Object.keys(next).length) return
     mutation.mutate(
-      { to: target, reason: needsReason ? reason : undefined, paidOnSite: needsPayment ? paidOnSite : undefined },
+      {
+        to: target,
+        reason: needsReason ? reason : undefined,
+        paidOnSite: needsPayment ? paidOnSite : undefined,
+        cancelReason: target === 'DIBATALKAN' ? cancelReason : undefined,
+      },
       {
         onSuccess: () => {
           toast.success(reopening ? 'Pesanan dibuka kembali' : `Status pesanan diubah menjadi ${ORDER_STATUS_LABEL[target]}`)
@@ -192,9 +205,23 @@ export function OrderStatusDialog({
             </DialogDescription>
           </DialogHeader>
           {target === 'DIBATALKAN' && (
-            <p className="rounded-xl bg-error-container px-4 py-3 text-body-sm text-error">
-              Pesanan yang dibatalkan tidak dihitung dalam pendapatan dan pelanggan akan menerima notifikasi WhatsApp.
-            </p>
+            <>
+              <p className="rounded-xl bg-error-container px-4 py-3 text-body-sm text-error">
+                Pesanan yang dibatalkan tidak dihitung dalam pendapatan dan pelanggan akan menerima notifikasi WhatsApp.
+              </p>
+              <div className="flex flex-col gap-2">
+                <span id="cancel-reason-label" className="text-label-lg">
+                  Alasan pembatalan
+                </span>
+                <div role="radiogroup" aria-labelledby="cancel-reason-label" className="flex flex-wrap gap-2">
+                  {ADMIN_CANCEL_REASONS.map((r) => (
+                    <FilterChip key={r} role="radio" aria-pressed={undefined} aria-checked={cancelReason === r} selected={cancelReason === r} onClick={() => setCancelReason(r)}>
+                      {r === 'DIBATALKAN_ADMIN' ? 'Lainnya' : CANCEL_REASON_LABEL[r]}
+                    </FilterChip>
+                  ))}
+                </div>
+              </div>
+            </>
           )}
           {needsPayment && (
             <div className="flex flex-col gap-2">

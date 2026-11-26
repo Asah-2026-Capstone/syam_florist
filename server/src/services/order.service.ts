@@ -1,13 +1,31 @@
-// Logika pesanan bersama: kode unik, tanda turunan (Menunggu Estimasi/Verifikasi), ringkasan publik, baris admin.
+// Logika pesanan bersama: kode unik, pembatalan otomatis, tanda turunan (Menunggu Harga/Verifikasi), ringkasan publik, baris admin.
 import { Prisma, type Order as DbOrder, type OrderItem as DbOrderItem } from '@prisma/client'
 import type { AdminOrderRow, OrderStatusResult, OrderSummary } from '@shared/api-types'
 import { statusValueLabel } from '@shared/labels'
 import { generateOrderCode } from '@shared/order-code'
-import { PROOF_UPLOAD_MINUTES, derivedOrderFlags, dpAmount, hasPendingProof, proofUploadDeadline } from '@shared/order-rules'
+import { PROOF_UPLOAD_MINUTES, derivedOrderFlags, hasPendingProof, orderDpAmount } from '@shared/order-rules'
 import { AppError } from '../lib/errors'
 import { prisma } from '../lib/prisma'
-import { toOrder } from '../lib/serialize'
+import { customItemsInclude, toOrder } from '../lib/serialize'
 import { getShopSetting } from './setting.service'
+
+/** Harga produk katalog dalam pesanan (pasti sejak pesanan dibuat) */
+export function catalogSubtotal(items: { unitPrice: number; quantity: number }[]) {
+  return items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
+}
+
+/**
+ * Perkiraan total = harga produk katalog + perkiraan semua item custom.
+ * null bila tidak ada item custom atau perkiraannya tidak diketahui (data lama).
+ */
+export function estimateTotal(customItems: { estimateMin: number; estimateMax: number }[], items: { unitPrice: number; quantity: number }[] = []) {
+  if (customItems.length === 0 || customItems.some((i) => i.estimateMax <= 0)) return null
+  const fixed = catalogSubtotal(items)
+  return {
+    min: fixed + customItems.reduce((sum, i) => sum + i.estimateMin, 0),
+    max: fixed + customItems.reduce((sum, i) => sum + i.estimateMax, 0),
+  }
+}
 
 /** Jalankan pembuatan pesanan dengan kode baru; ulangi bila kode kebetulan sudah dipakai */
 export async function withUniqueCode<T>(create: (code: string) => Promise<T>): Promise<T> {
@@ -25,29 +43,30 @@ export async function withUniqueCode<T>(create: (code: string) => Promise<T>): P
   throw new AppError('INTERNAL_ERROR', 'Kode pesanan gagal dibuat. Silakan coba lagi.')
 }
 
-// Pesanan produk online yang belum disentuh siapa pun: tanpa bukti transfer dan tanpa perubahan status oleh admin.
-// Pesanan custom dikecualikan karena harganya baru ditetapkan admin setelah pesanan masuk.
-const untouchedUnpaid = {
+// Pesanan yang masih menunggu bukti dengan batas waktu: paymentDeadline diisi saat pesanan katalog dibuat atau
+// saat harga final custom dikirim, dan dikosongkan bila admin mengubah status pesanan secara manual.
+const timedUnpaid = {
   source: 'ONLINE',
-  type: 'PRODUK',
   paymentStatus: 'MENUNGGU_PEMBAYARAN',
   orderStatus: 'MENUNGGU_KONFIRMASI',
+  paymentDeadline: { not: null },
   paymentProofs: { none: {} },
-  statusLogs: { none: {} },
 } satisfies Prisma.OrderWhereInput
 
 export const EXPIRED_REASON = `Bukti transfer tidak diunggah dalam ${PROOF_UPLOAD_MINUTES} menit.`
 
 /** Batalkan pesanan yang melewati batas unggah bukti transfer. Aman dijalankan berulang dan bersamaan. */
 export async function expireUnpaidOrders(now = new Date()) {
-  const cutoff = new Date(now.getTime() - PROOF_UPLOAD_MINUTES * 60_000)
   const stale = await prisma.order.findMany({
-    where: { ...untouchedUnpaid, createdAt: { lte: cutoff } },
+    where: { ...timedUnpaid, paymentDeadline: { lte: now } },
     select: { id: true },
   })
   for (const { id } of stale) {
     await prisma.$transaction(async (tx) => {
-      const { count } = await tx.order.updateMany({ where: { id, ...untouchedUnpaid }, data: { orderStatus: 'DIBATALKAN' } })
+      const { count } = await tx.order.updateMany({
+        where: { id, ...timedUnpaid, paymentDeadline: { lte: now } },
+        data: { orderStatus: 'DIBATALKAN', cancelReason: 'WAKTU_HABIS' },
+      })
       if (count === 0) return
       await tx.orderStatusLog.create({
         data: { orderId: id, fromValue: 'MENUNGGU_KONFIRMASI', toValue: 'DIBATALKAN', actor: 'Sistem', reason: EXPIRED_REASON },
@@ -57,20 +76,15 @@ export async function expireUnpaidOrders(now = new Date()) {
   return stale.length
 }
 
-/** Pesanan ini masih menunggu bukti transfer dengan batas waktu */
-function hasProofTimer(o: Pick<DbOrder, 'source' | 'type' | 'paymentStatus' | 'orderStatus'>, proofCount: number, logCount: number) {
-  return (
-    o.source === 'ONLINE' &&
-    o.type === 'PRODUK' &&
-    o.paymentStatus === 'MENUNGGU_PEMBAYARAN' &&
-    o.orderStatus === 'MENUNGGU_KONFIRMASI' &&
-    proofCount === 0 &&
-    logCount === 0
-  )
+/** Batas unggah bukti yang masih berjalan untuk pesanan ini, atau null */
+function activeDeadline(o: Pick<DbOrder, 'source' | 'paymentStatus' | 'orderStatus' | 'paymentDeadline'>, proofCount: number) {
+  const running = o.source === 'ONLINE' && o.paymentStatus === 'MENUNGGU_PEMBAYARAN' && o.orderStatus === 'MENUNGGU_KONFIRMASI' && proofCount === 0
+  return running ? o.paymentDeadline : null
 }
 
 type FlagSource = DbOrder & {
   items?: DbOrderItem[]
+  customItems?: { estimateMin: number; estimateMax: number }[]
   paymentProofs: { createdAt: Date }[]
   statusLogs: { fromValue: string; toValue: string; createdAt: Date }[]
   waLogs?: { status: string }[]
@@ -80,6 +94,7 @@ export const itemsInclude = { orderBy: { id: 'asc' as const } }
 
 export const flagInclude = {
   items: itemsInclude,
+  customItems: { select: { estimateMin: true, estimateMax: true } },
   paymentProofs: { select: { createdAt: true } },
   statusLogs: { select: { fromValue: true, toValue: true, createdAt: true } },
   waLogs: { select: { status: true } },
@@ -94,9 +109,12 @@ export function flagsFor(o: FlagSource) {
 }
 
 export function toAdminRow(o: FlagSource): AdminOrderRow {
+  // Daftar hanya butuh perkiraan harganya; rincian item custom dimuat di halaman detail
+  const { customItems = [], ...order } = o
   return {
-    ...toOrder(o),
+    ...toOrder(order),
     ...flagsFor(o),
+    estimate: estimateTotal(customItems, o.items ?? []),
     waFailed: (o.waLogs ?? []).some((w) => w.status === 'GAGAL'),
   }
 }
@@ -108,6 +126,7 @@ async function loadOrderByCode(code: string) {
     include: {
       product: { select: { slug: true, name: true, imageUrls: true } },
       items: itemsInclude,
+      customItems: customItemsInclude,
       paymentProofs: { orderBy: { createdAt: 'asc' } },
       statusLogs: { orderBy: { createdAt: 'asc' } },
       review: { select: { id: true } },
@@ -123,12 +142,11 @@ async function summarize(order: LoadedOrder): Promise<OrderSummary> {
   const setting = await getShopSetting()
   const { product, paymentProofs, statusLogs, review: _review, ...rest } = order
   return {
-    order: { ...toOrder(rest as DbOrder), product },
+    order: { ...toOrder(rest), product },
     setting,
-    dpAmount: dpAmount(order.totalPrice, setting.dpPercent),
-    proofDeadline: hasProofTimer(order, paymentProofs.length, statusLogs.length)
-      ? proofUploadDeadline(order.createdAt).toISOString()
-      : null,
+    dpAmount: orderDpAmount(order, setting.dpPercent),
+    proofDeadline: activeDeadline(order, paymentProofs.length)?.toISOString() ?? null,
+    estimate: estimateTotal(rest.customItems, rest.items),
     ...flagsFor({ ...order, paymentProofs, statusLogs }),
     proofs: paymentProofs.map((p) => ({
       id: p.id,

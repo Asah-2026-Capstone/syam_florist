@@ -185,6 +185,12 @@ export default function Pesanan() {
       <div className="hidden rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-4 lg:block">{renderFilters('d')}</div>
 
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter cepat">
+        <FilterChip
+          selected={filters.paymentStatus === 'MENUNGGU_HARGA'}
+          onClick={() => update({ paymentStatus: filters.paymentStatus === 'MENUNGGU_HARGA' ? undefined : 'MENUNGGU_HARGA' })}
+        >
+          Menunggu harga
+        </FilterChip>
         <FilterChip selected={!!filters.awaitingVerification} onClick={() => update({ verifikasi: filters.awaitingVerification ? undefined : '1' })}>
           Bukti perlu dicek
         </FilterChip>

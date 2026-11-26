@@ -235,7 +235,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     name: "Buket Romantis Hati Mawar Pink dan Cokelat",
     slug: 'buket-romantis-hati-mawar-pink-dan-cokelat',
     category: 'BUKET_ROMANTIS',
-    occasions: ['ULANG_TAHUN', 'UMUM'],
+    occasions: ['ULANG_TAHUN', 'ANNIVERSARY', 'UMUM'],
     price: 550000,
     description:
       "Buket berbentuk hati dari mawar pink dan cokelat Ferrero Rocher, dikelilingi baby's breath putih, dengan hiasan kotak hati pink dan pita satin. Hadiah manis untuk pasangan di hari jadi, Valentine, atau ulang tahun.",
@@ -249,7 +249,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
     name: "Buket Romantis Hati Mawar Merah",
     slug: 'buket-romantis-hati-mawar-merah',
     category: 'BUKET_ROMANTIS',
-    occasions: ['PERNIKAHAN', 'ULANG_TAHUN', 'UMUM'],
+    occasions: ['PERNIKAHAN', 'ULANG_TAHUN', 'ANNIVERSARY', 'UMUM'],
     price: 495000,
     description:
       "Mawar merah disusun membentuk hati, dibingkai mawar putih, baby's breath biru, dan daun hijau. Dibalut kertas putih krem dan pita satin emas. Ungkapan cinta yang klasik untuk lamaran, anniversary, atau kejutan romantis.",

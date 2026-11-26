@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useShopSetting } from '@/hooks/queries'
 import { useWaLink } from '@/hooks/use-shop'
+import { useOrderCart } from '@/lib/custom-draft'
 import { SHOP_INFO } from '@/lib/shop-info'
 import { cn } from '@/lib/utils'
 
@@ -20,11 +21,27 @@ const NAV = [
 
 const MOBILE_NAV = [...NAV, { to: '/tentang', label: 'Tentang Kami' }, { to: '/kontak', label: 'Kontak & Lokasi' }]
 
+/** Jumlah isi pesanan yang belum dikirim (rangkaian custom + produk katalog) */
+function useCartCount() {
+  const c = useOrderCart()
+  return c.customItems.length + c.items.length
+}
+
+function CartBadge({ count }: { count: number }) {
+  if (count === 0) return null
+  return (
+    <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-secondary px-1.5 text-label-md text-on-secondary">
+      {count}
+      <span className="sr-only"> item di pesanan</span>
+    </span>
+  )
+}
 
 function Header() {
   const [open, setOpen] = React.useState(false)
   const location = useLocation()
   const WA_LINK = useWaLink('Halo Syam Florist, saya ingin bertanya tentang buket bunga.')
+  const cartCount = useCartCount()
   React.useEffect(() => setOpen(false), [location.pathname])
 
   return (
@@ -45,6 +62,7 @@ function Header() {
               }
             >
               {item.label}
+              {item.to === '/pesan' && <CartBadge count={cartCount} />}
             </NavLink>
           ))}
         </nav>
@@ -85,6 +103,7 @@ function Header() {
                     }
                   >
                     {item.label}
+                    {item.to === '/pesan' && <CartBadge count={cartCount} />}
                   </NavLink>
                 ))}
               </nav>
@@ -171,6 +190,7 @@ function Footer() {
 /** Tombol Pesan mengambang di HP. Disembunyikan di halaman yang sudah punya aksi utama sendiri. */
 function FloatingOrderButton() {
   const { pathname } = useLocation()
+  const count = useCartCount()
   const hidden = pathname.startsWith('/pesan') || pathname.startsWith('/produk/')
   if (hidden) return null
   return (
@@ -178,7 +198,7 @@ function FloatingOrderButton() {
       <Button asChild size="lg" className="pointer-events-auto w-full max-w-sm shadow-overlay">
         <Link to="/pesan">
           <ShoppingBag aria-hidden="true" />
-          Pesan Sekarang
+          {count > 0 ? `Lihat Pesanan (${count})` : 'Pesan Sekarang'}
         </Link>
       </Button>
     </div>

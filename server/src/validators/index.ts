@@ -7,13 +7,25 @@ import { ORDER_CODE_PATTERN } from '@shared/order-code'
 import { MAX_ORDER_ITEMS } from '@shared/order-rules'
 import { isValidWhatsapp } from '@shared/phone'
 import {
+  CANCEL_REASONS,
   CATEGORIES,
+  CUSTOM_KINDS,
+  CUSTOM_SIZES,
   FULFILLMENT_METHODS,
+  MAX_CUSTOM_COLORS,
+  MAX_CUSTOM_ITEMS,
+  WRAPPINGS,
+  MAX_MONEY_SHEETS,
+  MIN_MONEY_SHEETS,
+  MONEY_DENOMINATIONS,
+  MONEY_SOURCES,
+  needsFlowerStep,
   OCCASIONS,
   ORDER_SOURCES,
   ORDER_STATUSES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  SETTABLE_PAYMENT_STATUSES,
 } from '@shared/types'
 
 const trimmed = (max: number, message: string) => z.string().trim().max(max, message)
@@ -34,11 +46,68 @@ export const productQuerySchema = z.object({
   q: optionalText(80, 'Kata pencarian maksimal 80 karakter.'),
 })
 
+// ===== Publik: pesanan custom (docs/SPEK-CUSTOM.md) =====
+const optionId = z.string().trim().min(1).max(40)
+
+export const customItemSchema = z
+  .object({
+    kind: z.enum(CUSTOM_KINDS, {
+      errorMap: () => ({ message: 'Pilih jenis rangkaian.' }),
+    }),
+    size: z.enum(CUSTOM_SIZES, {
+      errorMap: () => ({ message: 'Pilih ukuran rangkaian.' }),
+    }),
+    occasion: z.enum(OCCASIONS).optional(),
+    // Wajib untuk buket bunga saja; jenis lain melewati langkah pilih bunga (dicek di superRefine)
+    flowerIds: z
+      .array(optionId)
+      .max(20, 'Terlalu banyak bunga dipilih.')
+      .refine((ids) => new Set(ids).size === ids.length, 'Bunga yang sama cukup dipilih sekali.')
+      .default([]),
+    // Urutan = prioritas; warna pertama menjadi warna utama
+    colorIds: z
+      .array(optionId)
+      .max(MAX_CUSTOM_COLORS, `Maksimal ${MAX_CUSTOM_COLORS} warna.`)
+      .refine((ids) => new Set(ids).size === ids.length, 'Warna yang sama cukup dipilih sekali.')
+      .default([]),
+    otherFlowers: optionalText(100, 'Bunga lain maksimal 100 karakter.'),
+    wrapping: z.enum(WRAPPINGS).optional(),
+    ribbonColorId: optionId.optional(),
+    moneyDenomination: z.coerce
+      .number()
+      .refine((v) => (MONEY_DENOMINATIONS as readonly number[]).includes(v), 'Pilih pecahan uang.')
+      .optional(),
+    moneySheets: z.coerce
+      .number()
+      .int('Jumlah lembar harus bilangan bulat.')
+      .min(MIN_MONEY_SHEETS, `Minimal ${MIN_MONEY_SHEETS} lembar.`)
+      .max(MAX_MONEY_SHEETS, `Maksimal ${MAX_MONEY_SHEETS} lembar.`)
+      .optional(),
+    moneySource: z.enum(MONEY_SOURCES).optional(),
+    moneyWithFlowers: z.boolean().optional(),
+    cardMessage: optionalText(150, 'Kartu ucapan maksimal 150 karakter.'),
+    floristNote: optionalText(500, 'Catatan untuk florist maksimal 500 karakter.'),
+    photoUrls: z.array(z.string().max(500)).max(3, 'Maksimal 3 foto referensi.').default([]),
+  })
+  .superRefine((d, ctx) => {
+    const need = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
+    if (needsFlowerStep(d.kind)) {
+      if (d.flowerIds.length === 0) need('flowerIds', 'Pilih minimal satu bunga.')
+      if (d.colorIds.length === 0) need('colorIds', 'Pilih minimal satu warna.')
+    }
+    if (d.kind === 'BUKET_UANG') {
+      if (d.moneyDenomination === undefined) need('moneyDenomination', 'Pilih pecahan uang.')
+      if (d.moneySheets === undefined) need('moneySheets', 'Isi jumlah lembar uang.')
+      if (!d.moneySource) need('moneySource', 'Pilih asal uangnya.')
+    }
+  })
+
 // ===== Publik: pemesanan (Bab 6 C) =====
 export function makeCreateOrderSchema(now: Date = new Date()) {
   return z
     .object({
-      type: z.enum(['PRODUK', 'CUSTOM'], { errorMap: () => ({ message: 'Pilih jenis pesanan.' }) }),
+      // Jenis pesanan ditentukan server: ada item custom → CUSTOM. Nilai dari browser hanya untuk kompatibilitas.
+      type: z.enum(['PRODUK', 'CUSTOM']).optional(),
       items: z
         .array(
           z.object({
@@ -48,36 +117,42 @@ export function makeCreateOrderSchema(now: Date = new Date()) {
         )
         .max(MAX_ORDER_ITEMS, `Maksimal ${MAX_ORDER_ITEMS} produk berbeda dalam satu pesanan.`)
         .default([]),
-      customBaseCategory: z.enum(CATEGORIES).optional(),
-      customFlowerType: optionalText(100, 'Maksimal 100 karakter.'),
-      customColor: optionalText(100, 'Maksimal 100 karakter.'),
-      customShape: optionalText(100, 'Maksimal 100 karakter.'),
-      customNotes: optionalText(1000, 'Catatan desain maksimal 1000 karakter.'),
+      customItems: z.array(customItemSchema).max(MAX_CUSTOM_ITEMS, `Maksimal ${MAX_CUSTOM_ITEMS} rangkaian custom dalam satu pesanan.`).default([]),
       customerName: z.string({ required_error: 'Nama wajib diisi.' }).trim().min(3, 'Nama minimal 3 karakter.').max(80, 'Nama maksimal 80 karakter.'),
       customerPhone: whatsapp,
       pickupDate: dateString,
       pickupTime: z.string().refine((v) => TIME_SLOTS.includes(v), 'Pilih jam antara 08.00 dan 20.00 dengan interval 30 menit.'),
-      method: z.enum(FULFILLMENT_METHODS, { errorMap: () => ({ message: 'Pilih metode penerimaan.' }) }),
+      method: z.enum(FULFILLMENT_METHODS, {
+        errorMap: () => ({ message: 'Pilih metode penerimaan.' }),
+      }),
       deliveryAddress: optionalText(300, 'Alamat maksimal 300 karakter.'),
       cardMessage: optionalText(200, 'Ucapan kartu maksimal 200 karakter.'),
       referenceText: optionalText(1000, 'Deskripsi referensi maksimal 1000 karakter.'),
       referenceImageUrls: z.array(z.string().max(500)).max(3, 'Maksimal 3 gambar referensi.').default([]),
     })
-    .superRefine((d, ctx) => {
-      if (d.type === 'PRODUK') {
-        if (d.items.length === 0) ctx.addIssue({ code: 'custom', path: ['items'], message: 'Pilih produk yang ingin dipesan.' })
-        const ids = d.items.map((i) => i.productId)
-        if (new Set(ids).size !== ids.length) {
-          ctx.addIssue({ code: 'custom', path: ['items'], message: 'Produk yang sama cukup dipilih sekali. Atur jumlahnya saja.' })
-        }
+    .superRefine((input, ctx) => {
+      const d = { ...input, type: orderType(input) }
+      if (d.items.length === 0 && d.customItems.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items'],
+          message: 'Pilih produk atau rangkaian custom yang ingin dipesan.',
+        })
       }
-      if (d.type === 'CUSTOM') {
-        if (!d.customBaseCategory) ctx.addIssue({ code: 'custom', path: ['customBaseCategory'], message: 'Pilih kategori dasar.' })
-        if (!d.customFlowerType) ctx.addIssue({ code: 'custom', path: ['customFlowerType'], message: 'Tulis jenis bunga yang diinginkan.' })
-        if (!d.customColor) ctx.addIssue({ code: 'custom', path: ['customColor'], message: 'Tulis warna yang diinginkan.' })
+      const ids = d.items.map((i) => i.productId)
+      if (new Set(ids).size !== ids.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items'],
+          message: 'Produk yang sama cukup dipilih sekali. Atur jumlahnya saja.',
+        })
       }
       if (d.method === 'DIANTAR' && (!d.deliveryAddress || d.deliveryAddress.length < 10)) {
-        ctx.addIssue({ code: 'custom', path: ['deliveryAddress'], message: 'Alamat pengiriman wajib diisi lengkap (minimal 10 karakter).' })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['deliveryAddress'],
+          message: 'Alamat pengiriman wajib diisi lengkap (minimal 10 karakter).',
+        })
       }
       const { min, max } = pickupDateBounds(d.type, now)
       if (d.pickupDate < min) {
@@ -87,9 +162,19 @@ export function makeCreateOrderSchema(now: Date = new Date()) {
           message: `Tanggal paling cepat ${formatDate(min)} (${d.type === 'CUSTOM' ? 'H+2 untuk pesanan custom' : 'H+1'}).`,
         })
       } else if (d.pickupDate > max) {
-        ctx.addIssue({ code: 'custom', path: ['pickupDate'], message: `Tanggal paling lambat ${formatDate(max)} (${MAX_DAYS_AHEAD} hari ke depan).` })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pickupDate'],
+          message: `Tanggal paling lambat ${formatDate(max)} (${MAX_DAYS_AHEAD} hari ke depan).`,
+        })
       }
     })
+    .transform((d) => ({ ...d, type: orderType(d) }))
+}
+
+/** Ada item custom → seluruh pesanan mengikuti alur custom */
+function orderType(d: { customItems: unknown[] }): 'PRODUK' | 'CUSTOM' {
+  return d.customItems.length > 0 ? 'CUSTOM' : 'PRODUK'
 }
 
 export const orderCodeParam = z
@@ -107,14 +192,12 @@ export const reviewSchema = z.object({
     .int('Pilih jumlah bintang.')
     .min(1, 'Pilih minimal 1 bintang.')
     .max(5, 'Maksimal 5 bintang.'),
-  comment: z
-    .string({ required_error: 'Tulis ulasan Anda.' })
-    .trim()
-    .min(10, 'Tulis ulasan minimal 10 karakter.')
-    .max(500, 'Ulasan maksimal 500 karakter.'),
+  comment: z.string({ required_error: 'Tulis ulasan Anda.' }).trim().min(10, 'Tulis ulasan minimal 10 karakter.').max(500, 'Ulasan maksimal 500 karakter.'),
 })
 
-export const reviewPublishSchema = z.object({ isPublished: z.boolean({ required_error: 'Status tampil wajib diisi.' }) })
+export const reviewPublishSchema = z.object({
+  isPublished: z.boolean({ required_error: 'Status tampil wajib diisi.' }),
+})
 
 export function makeProofSchema(now: Date = new Date()) {
   return z.object({
@@ -142,7 +225,9 @@ export const loginSchema = z.object({
 export const productDataSchema = z
   .object({
     name: z.string().trim().min(3, 'Nama produk minimal 3 karakter.').max(80, 'Nama produk maksimal 80 karakter.'),
-    category: z.enum(CATEGORIES, { errorMap: () => ({ message: 'Pilih kategori produk.' }) }),
+    category: z.enum(CATEGORIES, {
+      errorMap: () => ({ message: 'Pilih kategori produk.' }),
+    }),
     occasions: z.array(z.enum(OCCASIONS)).min(1, 'Pilih minimal satu acara.'),
     price: z.coerce
       .number({ invalid_type_error: 'Harga harus berupa angka.' })
@@ -161,8 +246,12 @@ export const productDataSchema = z
   })
   .strict()
 
-export const availabilitySchema = z.object({ isAvailable: z.boolean({ required_error: 'Status stok wajib diisi.' }) })
-export const publishSchema = z.object({ isPublished: z.boolean({ required_error: 'Status tampil wajib diisi.' }) })
+export const availabilitySchema = z.object({
+  isAvailable: z.boolean({ required_error: 'Status stok wajib diisi.' }),
+})
+export const publishSchema = z.object({
+  isPublished: z.boolean({ required_error: 'Status tampil wajib diisi.' }),
+})
 export const adminProductQuerySchema = z.object({
   category: z.enum(CATEGORIES).optional(),
   q: optionalText(80, 'Kata pencarian maksimal 80 karakter.'),
@@ -185,26 +274,56 @@ export const adminOrderQuerySchema = z.object({
 const reason = optionalText(500, 'Alasan maksimal 500 karakter.')
 
 export const paymentStatusSchema = z.object({
-  to: z.enum(PAYMENT_STATUSES, { errorMap: () => ({ message: 'Status pembayaran tidak valid.' }) }),
+  to: z.enum(SETTABLE_PAYMENT_STATUSES, {
+    errorMap: () => ({ message: 'Status pembayaran tidak valid.' }),
+  }),
   amountPaid: z.coerce.number().int().optional(),
   reason,
 })
 
 export const orderStatusSchema = z.object({
-  to: z.enum(ORDER_STATUSES, { errorMap: () => ({ message: 'Status pesanan tidak valid.' }) }),
+  to: z.enum(ORDER_STATUSES, {
+    errorMap: () => ({ message: 'Status pesanan tidak valid.' }),
+  }),
   reason,
   paidOnSite: z.boolean().optional(),
+  // Waktu habis hanya diisi sistem
+  cancelReason: z
+    .enum(CANCEL_REASONS)
+    .refine((v) => v !== 'WAKTU_HABIS', 'Alasan batal tidak valid.')
+    .optional(),
 })
+
+const rupiah = (min: number, minMessage: string) =>
+  z.coerce
+    .number({
+      required_error: 'Wajib diisi.',
+      invalid_type_error: 'Harus berupa angka.',
+    })
+    .int('Harus bilangan bulat.')
+    .min(min, minMessage)
+    .refine((v) => v % 1000 === 0, 'Harus kelipatan Rp 1.000.')
 
 export const customPriceSchema = z.object({
-  price: z.coerce
-    .number({ invalid_type_error: 'Harga harus berupa angka.' })
-    .int()
-    .min(10000, 'Harga minimal Rp 10.000.')
-    .refine((v) => v % 1000 === 0, 'Harga harus kelipatan Rp 1.000.'),
+  items: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(60),
+        finalPrice: rupiah(10_000, 'Harga minimal Rp 10.000.'),
+        note: optionalText(500, 'Catatan maksimal 500 karakter.'),
+      }),
+    )
+    .min(1, 'Isi harga final untuk setiap rangkaian.'),
+  shippingFee: rupiah(0, 'Ongkir tidak boleh negatif.').optional(),
 })
 
-export const adminNoteSchema = z.object({ note: z.string().trim().max(1000, 'Catatan maksimal 1000 karakter.') })
+export const shippingFeeSchema = z.object({
+  shippingFee: rupiah(0, 'Ongkir tidak boleh negatif.'),
+})
+
+export const adminNoteSchema = z.object({
+  note: z.string().trim().max(1000, 'Catatan maksimal 1000 karakter.'),
+})
 
 // ===== Admin: transaksi manual (Bab 6 F) =====
 export const manualTransactionSchema = z
@@ -214,7 +333,7 @@ export const manualTransactionSchema = z
     quantity: z.coerce.number().int('Jumlah harus bilangan bulat.').min(1, 'Jumlah minimal 1.').max(999, 'Jumlah maksimal 999.'),
     unitPrice: z.coerce.number().int().min(1000, 'Harga satuan minimal Rp 1.000.'),
     paymentMethod: z.enum(PAYMENT_METHODS),
-    paymentStatus: z.enum(PAYMENT_STATUSES),
+    paymentStatus: z.enum(SETTABLE_PAYMENT_STATUSES),
     amountPaid: z.coerce.number().int().min(0).optional(),
     customerName: optionalText(80, 'Nama maksimal 80 karakter.'),
     customerPhone: optionalText(20, 'Nomor WhatsApp tidak valid.'),
@@ -223,32 +342,65 @@ export const manualTransactionSchema = z
   })
   .superRefine((d, ctx) => {
     if (!d.productId && (!d.customProductName || d.customProductName.length < 3)) {
-      ctx.addIssue({ code: 'custom', path: ['customProductName'], message: 'Pilih produk dari daftar atau tulis nama produk (minimal 3 karakter).' })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customProductName'],
+        message: 'Pilih produk dari daftar atau tulis nama produk (minimal 3 karakter).',
+      })
     }
     if (d.paymentStatus === 'DP') {
       if (!d.customerName || d.customerName.length < 3) {
-        ctx.addIssue({ code: 'custom', path: ['customerName'], message: 'Nama pelanggan wajib diisi untuk pembayaran DP.' })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['customerName'],
+          message: 'Nama pelanggan wajib diisi untuk pembayaran DP.',
+        })
       }
       const total = d.quantity * d.unitPrice
       if (!d.amountPaid || d.amountPaid < 1000 || d.amountPaid >= total) {
-        ctx.addIssue({ code: 'custom', path: ['amountPaid'], message: 'Nominal DP minimal Rp 1.000 dan harus lebih kecil dari total.' })
+        ctx.addIssue({
+          code: 'custom',
+          path: ['amountPaid'],
+          message: 'Nominal DP minimal Rp 1.000 dan harus lebih kecil dari total.',
+        })
       }
     }
     if (d.customerPhone && !isValidWhatsapp(d.customerPhone)) {
-      ctx.addIssue({ code: 'custom', path: ['customerPhone'], message: 'Nomor WhatsApp harus diawali 08 atau 62 dan berisi 10–14 digit.' })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customerPhone'],
+        message: 'Nomor WhatsApp harus diawali 08 atau 62 dan berisi 10–14 digit.',
+      })
     }
     if (d.sendSummary && !d.customerPhone) {
-      ctx.addIssue({ code: 'custom', path: ['customerPhone'], message: 'Isi nomor WhatsApp untuk mengirim ringkasan.' })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customerPhone'],
+        message: 'Isi nomor WhatsApp untuk mengirim ringkasan.',
+      })
     }
   })
 
 // ===== Admin: laporan (Bab 6 G) =====
 export const MAX_REPORT_DAYS = 366
 export const reportQuerySchema = z
-  .object({ from: dateString, to: dateString, granularity: z.enum(['day', 'month']).optional() })
+  .object({
+    from: dateString,
+    to: dateString,
+    granularity: z.enum(['day', 'month']).optional(),
+  })
   .superRefine((r, ctx) => {
-    if (r.from > r.to) ctx.addIssue({ code: 'custom', path: ['to'], message: 'Tanggal akhir harus setelah tanggal awal.' })
+    if (r.from > r.to)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'Tanggal akhir harus setelah tanggal awal.',
+      })
     else if (diffDays(r.from, r.to) + 1 > MAX_REPORT_DAYS) {
-      ctx.addIssue({ code: 'custom', path: ['to'], message: `Rentang maksimal ${MAX_REPORT_DAYS} hari.` })
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: `Rentang maksimal ${MAX_REPORT_DAYS} hari.`,
+      })
     }
   })

@@ -144,7 +144,7 @@ function FlowerCard({ item, index }: { item: AiFlowerRecommendation; index: numb
       ) : (
         <div className="mt-auto rounded-xl border border-dashed border-outline-variant p-3 text-body-sm text-on-surface-variant">
           Belum ada produk siap jadi dengan bunga ini.{' '}
-          <Link to="/pesan?jenis=custom" className="font-semibold text-secondary underline underline-offset-2">
+          <Link to="/pesan/custom" className="font-semibold text-secondary underline underline-offset-2">
             Pesan custom
           </Link>
         </div>
