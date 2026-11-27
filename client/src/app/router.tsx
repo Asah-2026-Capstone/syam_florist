@@ -77,6 +77,7 @@ export const router = createBrowserRouter([
           { path: 'produk/:id/edit', element: lazyPage(() => import('@/pages/admin/FormProduk')), handle: handle('Ubah Produk') },
           { path: 'ulasan', element: lazyPage(() => import('@/pages/admin/Ulasan')), handle: handle('Ulasan Pelanggan') },
           { path: 'laporan', element: lazyPage(() => import('@/pages/admin/Laporan')), handle: handle('Laporan Penjualan') },
+          { path: 'staf', element: lazyPage(() => import('@/pages/admin/Staf')), handle: handle('Kelola Staf') },
           { path: '*', element: lazyPage(() => import('@/pages/admin/AdminNotFound')), handle: handle('Halaman Tidak Ditemukan') },
         ],
       },

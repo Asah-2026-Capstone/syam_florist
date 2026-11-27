@@ -10,6 +10,7 @@ import type {
   OrderStatus,
   PaymentStatus,
   Product,
+  Role,
   PublicReview,
   ShopSetting,
 } from './types'
@@ -60,8 +61,21 @@ export interface ReviewsResponse {
 }
 
 export interface AdminSession {
+  id: string
   email: string
   name: string
+  role: Role
+}
+
+/** Akun staf panel admin (halaman Kelola Staf, khusus Superadmin) */
+export interface StaffAccount {
+  id: string
+  email: string
+  name: string
+  role: Role
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
 }
 
 export type AdminOrderRow = Order & {

@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import * as admin from '@/lib/api/admin'
 import * as pub from '@/lib/api/public'
 import type { Granularity } from '@/lib/reports'
-import type { Category } from '@/lib/types'
+import type { Category, Role } from '@/lib/types'
 
 export const qk = {
   products: (q: pub.ProductQuery) => ['products', q] as const,
@@ -20,6 +20,7 @@ export const qk = {
   adminProducts: (p: { q?: string; category?: Category }) => ['admin', 'products', p] as const,
   adminProduct: (id: string) => ['admin', 'product', id] as const,
   report: (from: string, to: string, g?: Granularity) => ['admin', 'report', from, to, g] as const,
+  staff: ['admin', 'staff'] as const,
 }
 
 // ===== Publik =====
@@ -145,5 +146,26 @@ export function useReviewMutations() {
   return {
     publish: useMutation({ mutationFn: ({ id, value }: { id: string; value: boolean }) => admin.setReviewPublished(id, value), onSuccess }),
     remove: useMutation({ mutationFn: admin.deleteReview, onSuccess }),
+  }
+}
+
+// ===== Kelola staf (Superadmin) =====
+export const useStaff = () => useQuery({ queryKey: qk.staff, queryFn: admin.getStaff })
+
+export function useStaffMutations() {
+  const qc = useQueryClient()
+  const onSuccess = () => {
+    qc.invalidateQueries({ queryKey: qk.staff })
+    // Nama atau peran akun sendiri bisa berubah
+    qc.invalidateQueries({ queryKey: qk.session })
+  }
+  return {
+    create: useMutation({ mutationFn: admin.createStaff, onSuccess }),
+    update: useMutation({
+      mutationFn: ({ id, ...input }: { id: string; name?: string; role?: Role; isActive?: boolean }) => admin.updateStaff(id, input),
+      onSuccess,
+    }),
+    resetPassword: useMutation({ mutationFn: ({ id, password }: { id: string; password: string }) => admin.resetStaffPassword(id, password) }),
+    remove: useMutation({ mutationFn: admin.deleteStaff, onSuccess }),
   }
 }

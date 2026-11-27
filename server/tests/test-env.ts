@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const TEST_ADMIN = { email: 'admin.test@syamflorist.id', password: 'rahasia-test-123', name: 'Admin Pengujian' }
+export const TEST_SUPERADMIN = { email: 'superadmin.test@syamflorist.id', password: 'rahasia-super-123', name: 'Superadmin Pengujian' }
 
 export function withSchema(databaseUrl: string, schema: string) {
   const url = new URL(databaseUrl)
@@ -24,6 +25,9 @@ export function loadTestEnv() {
     ADMIN_SEED_EMAIL: TEST_ADMIN.email,
     ADMIN_SEED_PASSWORD: TEST_ADMIN.password,
     ADMIN_SEED_NAME: TEST_ADMIN.name,
+    SUPERADMIN_SEED_EMAIL: TEST_SUPERADMIN.email,
+    SUPERADMIN_SEED_PASSWORD: TEST_SUPERADMIN.password,
+    SUPERADMIN_SEED_NAME: TEST_SUPERADMIN.name,
     CLIENT_URL: 'http://localhost:5173',
     GEMINI_API_KEY: 'kunci-gemini-pengujian',
     GEMINI_MODEL: 'gemini-2.5-flash',

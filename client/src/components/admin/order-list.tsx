@@ -1,17 +1,27 @@
 // Tabel pesanan di desktop yang berubah menjadi daftar kartu di layar kecil (PRD Bab 4).
+import type * as React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, ChevronRight } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, FileSearch } from 'lucide-react'
 import {
   AwaitingVerificationBadge,
   OrderStatusBadge,
   PaymentStatusBadge,
   SourceBadge,
 } from '@/components/shared/status-badge'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import type { AdminOrderRow } from '@/lib/api/admin'
 import { formatPriceRangeShort } from '@/lib/custom-estimate'
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
+import { ORDER_STATUS_LABEL, PAYMENT_STATUS_LABEL } from '@/lib/labels'
 
 function Total({ order }: { order: AdminOrderRow }) {
   if (order.awaitingEstimate) {
@@ -36,6 +46,70 @@ function Flags({ order }: { order: AdminOrderRow }) {
         </span>
       )}
     </>
+  )
+}
+
+/**
+ * Kolom Status di tabel desktop: satu label ringkas (status pesanan) agar baris tetap sejajar.
+ * Klik untuk melihat semua status: pembayaran, status pesanan, dan hal yang perlu diperhatikan.
+ */
+function StatusSummary({ order }: { order: AdminOrderRow }) {
+  const navigate = useNavigate()
+  const alerts = [order.awaitingVerification, order.waFailed].filter(Boolean).length
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onClick={stop}
+          className="group inline-flex items-center gap-1.5 rounded-full p-0.5 pr-1.5 transition-colors hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary data-[state=open]:bg-surface-container-high"
+          aria-label={`Status pesanan ${order.code}: ${ORDER_STATUS_LABEL[order.orderStatus]}, pembayaran ${PAYMENT_STATUS_LABEL[order.paymentStatus]}${alerts ? `, ${alerts} perlu diperhatikan` : ''}. Lihat rincian status`}
+        >
+          <OrderStatusBadge status={order.orderStatus} />
+          {alerts > 0 && (
+            <span className="flex size-5 items-center justify-center rounded-full bg-warning-container text-label-sm tabular-nums text-warning" aria-hidden="true">
+              {alerts}
+            </span>
+          )}
+          <ChevronDown className="size-4 text-on-surface-variant transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64" onClick={stop}>
+        <DropdownMenuLabel>Status Pesanan</DropdownMenuLabel>
+        <div className="px-3 pb-2">
+          <OrderStatusBadge status={order.orderStatus} />
+        </div>
+        <DropdownMenuLabel>Pembayaran</DropdownMenuLabel>
+        <div className="px-3 pb-2">
+          <PaymentStatusBadge status={order.paymentStatus} />
+        </div>
+        {alerts > 0 && (
+          <>
+            <DropdownMenuLabel>Perlu Diperhatikan</DropdownMenuLabel>
+            <div className="flex flex-col gap-1.5 px-3 pb-2">
+              {order.awaitingVerification && (
+                <span className="inline-flex items-center gap-1.5 text-body-sm text-warning">
+                  <FileSearch className="size-4 shrink-0" aria-hidden="true" />
+                  Bukti transfer menunggu verifikasi
+                </span>
+              )}
+              {order.waFailed && (
+                <span className="inline-flex items-center gap-1.5 text-body-sm text-error">
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                  Notifikasi WhatsApp gagal terkirim
+                </span>
+              )}
+            </div>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate(`/admin/pesanan/${order.id}`)}>
+          <ExternalLink aria-hidden="true" />
+          Buka detail pesanan
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -80,12 +154,8 @@ export function OrderList({ orders }: { orders: AdminOrderRow[] }) {
                   {formatDate(o.pickupDate)}
                   <p className="text-body-sm text-on-surface-variant">{o.pickupTime} WIB</p>
                 </TableCell>
-                <TableCell>
-                  <div className="flex max-w-60 flex-wrap gap-1.5">
-                    <PaymentStatusBadge status={o.paymentStatus} />
-                    <OrderStatusBadge status={o.orderStatus} />
-                    <Flags order={o} />
-                  </div>
+                <TableCell className="whitespace-nowrap">
+                  <StatusSummary order={o} />
                 </TableCell>
                 <TableCell className="text-right">
                   <Total order={o} />

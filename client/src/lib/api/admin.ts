@@ -7,13 +7,14 @@ import type {
   AdminSession,
   DashboardData,
   Paginated,
+  StaffAccount,
 } from '@shared/api-types'
 import type { Granularity, ReportSummary } from '../reports'
-import type { AdminReview, CancelReason, Category, OrderStatus, PaymentStatus, Product } from '../types'
-import type { LoginValues, ManualTransactionValues, ProductFormValues } from '../validation'
+import type { AdminReview, CancelReason, Category, OrderStatus, PaymentStatus, Product, Role } from '../types'
+import type { LoginValues, ManualTransactionValues, ProductFormValues, StaffCreateValues } from '../validation'
 import { request } from './http'
 
-export type { AdminOrderDetail, AdminOrderFilters, AdminOrderRow }
+export type { AdminOrderDetail, AdminOrderFilters, AdminOrderRow, StaffAccount }
 
 // ===== Autentikasi =====
 export const login = (values: LoginValues) => request<AdminSession>('/admin/auth/login', { json: values })
@@ -97,3 +98,12 @@ export const setReviewPublished = (id: string, isPublished: boolean) =>
   request<{ id: string; isPublished: boolean }>(`/admin/reviews/${id}/publish`, { method: 'PATCH', json: { isPublished } })
 
 export const deleteReview = (id: string) => request<{ deleted: true }>(`/admin/reviews/${id}`, { method: 'DELETE' })
+
+// ===== Kelola staf (khusus Superadmin) =====
+export const getStaff = () => request<StaffAccount[]>('/admin/staff')
+export const createStaff = (values: StaffCreateValues) => request<StaffAccount>('/admin/staff', { json: values })
+export const updateStaff = (id: string, input: { name?: string; role?: Role; isActive?: boolean }) =>
+  request<StaffAccount>(`/admin/staff/${id}`, { method: 'PATCH', json: input })
+export const resetStaffPassword = (id: string, password: string) =>
+  request<{ ok: true }>(`/admin/staff/${id}/password`, { method: 'PATCH', json: { password } })
+export const deleteStaff = (id: string) => request<{ deleted: true }>(`/admin/staff/${id}`, { method: 'DELETE' })

@@ -5,8 +5,9 @@ import * as products from '../controllers/admin-products.controller'
 import * as auth from '../controllers/auth.controller'
 import * as reports from '../controllers/reports.controller'
 import * as reviews from '../controllers/reviews.controller'
+import * as staff from '../controllers/staff.controller'
 import { asyncHandler } from '../lib/http'
-import { requireAdmin } from '../middleware/auth'
+import { requireAdmin, requireSuperadmin } from '../middleware/auth'
 import { imageUpload } from '../middleware/upload'
 
 export const adminRouter = Router()
@@ -43,3 +44,10 @@ adminRouter.delete('/reviews/:id', asyncHandler(reviews.deleteReview))
 
 adminRouter.get('/reports/summary', asyncHandler(reports.summary))
 adminRouter.get('/reports/export', asyncHandler(reports.exportCsv))
+
+// Kelola akun staf: khusus Superadmin
+adminRouter.get('/staff', requireSuperadmin, asyncHandler(staff.listStaff))
+adminRouter.post('/staff', requireSuperadmin, asyncHandler(staff.createStaff))
+adminRouter.patch('/staff/:id', requireSuperadmin, asyncHandler(staff.updateStaff))
+adminRouter.patch('/staff/:id/password', requireSuperadmin, asyncHandler(staff.resetStaffPassword))
+adminRouter.delete('/staff/:id', requireSuperadmin, asyncHandler(staff.deleteStaff))

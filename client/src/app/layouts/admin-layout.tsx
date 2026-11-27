@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote } from 'lucide-react'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Logo } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
@@ -19,6 +19,7 @@ import {
 import { useDashboard, useLogout, useSession } from '@/hooks/queries'
 import { useSeo } from '@/lib/seo'
 import { errorMessage } from '@/lib/api/errors'
+import { ROLE_LABEL } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 
 const NAV = [
@@ -29,6 +30,14 @@ const NAV = [
   { to: '/admin/ulasan', label: 'Ulasan', short: 'Ulasan', icon: MessageSquareQuote },
   { to: '/admin/laporan', label: 'Laporan', short: 'Laporan', icon: BarChart3 },
 ]
+
+// Menu khusus Superadmin
+const SUPERADMIN_NAV = [{ to: '/admin/staf', label: 'Kelola Staf', short: 'Staf', icon: Users }]
+
+function useNav() {
+  const session = useSession()
+  return session.data?.role === 'SUPERADMIN' ? [...NAV, ...SUPERADMIN_NAV] : NAV
+}
 
 export interface RouteHandle {
   title?: string
@@ -58,12 +67,13 @@ function useSignOut() {
 
 function Sidebar() {
   const { signOut, pending } = useSignOut()
+  const nav = useNav()
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-outline-variant bg-surface-container px-4 py-5 lg:flex">
       <Logo to="/admin/dashboard" className="px-2" />
       <p className="mt-1 px-2 text-label-md uppercase text-on-surface-variant">Panel Admin</p>
       <nav className="mt-8 flex flex-col gap-1" aria-label="Menu admin">
-        {NAV.map(({ to, label, icon: Icon }) => (
+        {nav.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -103,13 +113,14 @@ function Sidebar() {
 }
 
 function BottomNav() {
+  const nav = useNav()
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur pb-safe lg:hidden"
       aria-label="Menu admin"
     >
-      <ul className="grid grid-cols-6">
-        {NAV.map(({ to, short, icon: Icon }) => (
+      <ul className={cn('grid', nav.length > 6 ? 'grid-cols-7' : 'grid-cols-6')}>
+        {nav.map(({ to, short, icon: Icon }) => (
           <li key={to}>
             <NavLink
               to={to}
@@ -178,7 +189,10 @@ function TopBar({ title }: { title: string }) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{session.data?.email ?? 'Admin'}</DropdownMenuLabel>
+              <DropdownMenuLabel className="flex flex-col gap-0.5">
+                <span>{session.data?.email ?? 'Admin'}</span>
+                {session.data && <span className="text-body-sm font-normal text-on-surface-variant">{ROLE_LABEL[session.data.role]}</span>}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <Link to="/" target="_blank">

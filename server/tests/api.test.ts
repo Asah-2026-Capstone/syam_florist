@@ -6,7 +6,7 @@ import { createApp } from '../src/app'
 import { env } from '../src/config/env'
 import { prisma } from '../src/lib/prisma'
 import { flushWhatsapp } from '../src/services/whatsapp.service'
-import { TEST_ADMIN } from './test-env'
+import { TEST_ADMIN, TEST_SUPERADMIN } from './test-env'
 
 const app = createApp()
 // PNG 1x1 yang valid
@@ -1020,6 +1020,135 @@ describe('keamanan', () => {
     const cookie = String(res.headers['set-cookie'])
     expect(cookie).toContain('HttpOnly')
     expect(cookie).toContain('SameSite=Lax')
+  })
+})
+
+describe('superadmin: kelola akun staf', () => {
+  // Percobaan login yang memang diharapkan gagal memakai IP lain agar kuota rate limit login tidak terpakai
+  const OTHER_IP = '203.0.113.7'
+  const STAFF = { name: 'Rina Kasir', email: 'rina.staf@syamflorist.id', password: 'password-rina-1' }
+
+  async function login(email: string, password: string, ip?: string) {
+    const agent = request.agent(app)
+    const req = agent.post('/api/admin/auth/login').send({ email, password })
+    const res = await (ip ? req.set('X-Forwarded-For', ip) : req)
+    return { agent, res }
+  }
+
+  async function superAgent() {
+    const { agent, res } = await login(TEST_SUPERADMIN.email, TEST_SUPERADMIN.password)
+    expect(res.status).toBe(200)
+    return agent
+  }
+
+  async function createStaff(owner: Awaited<ReturnType<typeof adminAgent>>, extra: Record<string, unknown> = {}) {
+    const res = await owner.post('/api/admin/staff').send({ ...STAFF, ...extra })
+    expect(res.status).toBe(201)
+    return res.body.data as { id: string; email: string; role: string; isActive: boolean }
+  }
+
+  afterEach(async () => {
+    await prisma.user.deleteMany({ where: { email: { endsWith: '.staf@syamflorist.id' } } })
+  })
+
+  it('seed membuat Superadmin dan Admin terpisah; sesi memuat peran', async () => {
+    const owner = await superAgent()
+    expect((await owner.get('/api/admin/auth/me')).body.data).toMatchObject({ email: TEST_SUPERADMIN.email, role: 'SUPERADMIN' })
+    const admin = await adminAgent()
+    expect((await admin.get('/api/admin/auth/me')).body.data).toMatchObject({ email: TEST_ADMIN.email, role: 'ADMIN' })
+    expect((await admin.get('/api/admin/staff')).status).toBe(403)
+    const list = await owner.get('/api/admin/staff')
+    expect(list.status).toBe(200)
+    const roles = Object.fromEntries(list.body.data.map((u: { email: string; role: string }) => [u.email, u.role]))
+    expect(roles).toMatchObject({ [TEST_SUPERADMIN.email]: 'SUPERADMIN', [TEST_ADMIN.email]: 'ADMIN' })
+    expect(JSON.stringify(list.body.data)).not.toMatch(/passwordHash/)
+  })
+
+  it('tambah staf: validasi password & email ganda; Admin biasa tidak bisa membuka kelola staf', async () => {
+    const owner = await superAgent()
+    const short = await owner.post('/api/admin/staff').send({ ...STAFF, password: 'pendek' })
+    expect(short.status).toBe(400)
+    expect(short.body.error.fields.password).toBeTruthy()
+
+    const staff = await createStaff(owner, { email: STAFF.email.toUpperCase() })
+    expect(staff).toMatchObject({ email: STAFF.email, role: 'ADMIN', isActive: true })
+    const dup = await owner.post('/api/admin/staff').send(STAFF)
+    expect(dup.status).toBe(400)
+    expect(dup.body.error.fields.email).toBeTruthy()
+
+    const { agent, res } = await login(STAFF.email, STAFF.password)
+    expect(res.status).toBe(200)
+    expect(res.body.data.role).toBe('ADMIN')
+    expect((await agent.get('/api/admin/dashboard')).status).toBe(200)
+    for (const forbidden of [
+      await agent.get('/api/admin/staff'),
+      await agent.post('/api/admin/staff').send({ ...STAFF, email: 'lain.staf@syamflorist.id' }),
+    ]) {
+      expect(forbidden.status).toBe(403)
+      expect(forbidden.body.error.code).toBe('FORBIDDEN')
+    }
+  })
+
+  it('nonaktifkan staf: sesi yang berjalan langsung ditolak dan login diblokir; aktifkan kembali bisa', async () => {
+    const owner = await superAgent()
+    const staff = await createStaff(owner)
+    const { agent } = await login(STAFF.email, STAFF.password)
+    expect((await agent.get('/api/admin/auth/me')).status).toBe(200)
+
+    expect((await owner.patch(`/api/admin/staff/${staff.id}`).send({ isActive: false })).body.data.isActive).toBe(false)
+    const me = await agent.get('/api/admin/auth/me')
+    expect(me.status).toBe(401)
+    expect(me.body.error.message).toMatch(/dinonaktifkan/)
+    const blocked = await login(STAFF.email, STAFF.password, OTHER_IP)
+    expect(blocked.res.status).toBe(401)
+    expect(blocked.res.body.error.message).toMatch(/dinonaktifkan/)
+
+    await owner.patch(`/api/admin/staff/${staff.id}`).send({ isActive: true })
+    expect((await login(STAFF.email, STAFF.password)).res.status).toBe(200)
+  })
+
+  it('ubah peran berlaku langsung tanpa login ulang', async () => {
+    const owner = await superAgent()
+    const staff = await createStaff(owner)
+    const { agent } = await login(STAFF.email, STAFF.password)
+    expect((await agent.get('/api/admin/staff')).status).toBe(403)
+    await owner.patch(`/api/admin/staff/${staff.id}`).send({ role: 'SUPERADMIN', name: 'Rina Kepala Toko' })
+    expect((await agent.get('/api/admin/staff')).status).toBe(200)
+    expect((await agent.get('/api/admin/auth/me')).body.data).toMatchObject({ role: 'SUPERADMIN', name: 'Rina Kepala Toko' })
+  })
+
+  it('Superadmin tidak bisa menurunkan, menonaktifkan, atau menghapus akunnya sendiri', async () => {
+    const owner = await superAgent()
+    const id = (await owner.get('/api/admin/auth/me')).body.data.id
+    for (const res of [
+      await owner.patch(`/api/admin/staff/${id}`).send({ role: 'ADMIN' }),
+      await owner.patch(`/api/admin/staff/${id}`).send({ isActive: false }),
+      await owner.delete(`/api/admin/staff/${id}`),
+    ]) {
+      expect(res.status).toBe(403)
+    }
+    // Mengubah nama sendiri tetap boleh
+    expect((await owner.patch(`/api/admin/staff/${id}`).send({ name: TEST_SUPERADMIN.name })).status).toBe(200)
+    expect((await owner.patch(`/api/admin/staff/${id}`).send({})).status).toBe(400)
+  })
+
+  it('atur ulang password: password lama tidak berlaku, password baru bisa dipakai', async () => {
+    const owner = await superAgent()
+    const staff = await createStaff(owner)
+    expect((await owner.patch(`/api/admin/staff/${staff.id}/password`).send({ password: 'pendek' })).status).toBe(400)
+    expect((await owner.patch(`/api/admin/staff/${staff.id}/password`).send({ password: 'password-baru-99' })).status).toBe(200)
+    expect((await login(STAFF.email, STAFF.password, OTHER_IP)).res.status).toBe(401)
+    expect((await login(STAFF.email, 'password-baru-99')).res.status).toBe(200)
+  })
+
+  it('hapus staf: sesinya berakhir; akun yang tidak ada → 404', async () => {
+    const owner = await superAgent()
+    const staff = await createStaff(owner)
+    const { agent } = await login(STAFF.email, STAFF.password)
+    expect((await owner.delete(`/api/admin/staff/${staff.id}`)).status).toBe(200)
+    expect((await agent.get('/api/admin/auth/me')).status).toBe(401)
+    expect((await owner.delete(`/api/admin/staff/${staff.id}`)).status).toBe(404)
+    expect((await owner.patch(`/api/admin/staff/${staff.id}`).send({ name: 'Siapa Saja' })).status).toBe(404)
   })
 })
 
