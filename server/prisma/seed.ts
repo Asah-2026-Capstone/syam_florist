@@ -2,6 +2,7 @@
 // Isi: akun admin dari env, produk dummy Bab 9, dua pesanan contoh, satu transaksi manual, dan Setting toko.
 import bcrypt from 'bcrypt'
 import { PrismaClient } from '@prisma/client'
+import { superadminFromEnv } from './dev-accounts'
 import { seedCustomOptions } from './seed-custom'
 import { seedDemoOrders } from './seed-demo'
 import { SEED_PRODUCTS } from './seed-data'
@@ -46,26 +47,22 @@ async function seedAccount(a: { email: string; password: string; passwordVar: st
 
 async function main() {
   // ===== Akun panel admin =====
-  // ADMIN_SEED_* = akun Admin (operasional toko). SUPERADMIN_SEED_* (opsional) = akun Superadmin terpisah
-  // yang mengelola staf. Bila Superadmin tidak diisi, akun Admin dari .env sekaligus menjadi Superadmin.
-  const superEmail = process.env.SUPERADMIN_SEED_EMAIL?.trim().toLowerCase()
+  // ADMIN_SEED_* = akun Admin (operasional toko). Superadmin (kelola staf) diambil dari SUPERADMIN_SEED_*,
+  // atau akun bawaan lokal (prisma/dev-accounts.ts) di luar production. Bila keduanya tidak ada
+  // (production tanpa SUPERADMIN_SEED_*), akun Admin dari .env sekaligus menjadi Superadmin.
+  const superadmin = superadminFromEnv()
   const adminEmail = required('ADMIN_SEED_EMAIL').toLowerCase()
-  if (superEmail && superEmail === adminEmail) throw new Error('SUPERADMIN_SEED_EMAIL harus berbeda dari ADMIN_SEED_EMAIL.')
+  if (superadmin && superadmin.email === adminEmail) throw new Error('SUPERADMIN_SEED_EMAIL harus berbeda dari ADMIN_SEED_EMAIL.')
   await seedAccount({
     email: adminEmail,
     password: required('ADMIN_SEED_PASSWORD'),
     passwordVar: 'ADMIN_SEED_PASSWORD',
     name: process.env.ADMIN_SEED_NAME ?? 'Pemilik Syam Florist',
-    role: superEmail ? 'ADMIN' : 'SUPERADMIN',
+    role: superadmin ? 'ADMIN' : 'SUPERADMIN',
   })
-  if (superEmail) {
-    await seedAccount({
-      email: superEmail,
-      password: required('SUPERADMIN_SEED_PASSWORD'),
-      passwordVar: 'SUPERADMIN_SEED_PASSWORD',
-      name: process.env.SUPERADMIN_SEED_NAME ?? 'Superadmin Syam Florist',
-      role: 'SUPERADMIN',
-    })
+  if (superadmin) {
+    if (!superadmin.password) throw new Error('SUPERADMIN_SEED_PASSWORD wajib diisi di server/.env bila SUPERADMIN_SEED_EMAIL diisi.')
+    await seedAccount({ ...superadmin, passwordVar: 'SUPERADMIN_SEED_PASSWORD', role: 'SUPERADMIN' })
   }
 
   // ===== Setting toko (rekening dari env, bukan dari kode frontend) =====

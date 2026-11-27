@@ -38,6 +38,8 @@ npm run dev               # http://localhost:5173 (permintaan /api diteruskan ke
 
 Halaman admin: http://localhost:5173/admin/login dengan `ADMIN_SEED_EMAIL` dan `ADMIN_SEED_PASSWORD` dari `server/.env`.
 
+`npm run dev` di folder `server` otomatis menjalankan migrasi, `prisma generate`, dan membuat akun **Superadmin lokal** `superadmin@syamflorist.id` / `syam12345` bila belum ada (hanya di luar production, lihat `server/prisma/dev-accounts.ts`). Jadi setelah `git pull` cukup jalankan `npm run dev`. Superadmin bisa membuka menu **Kelola Staf**.
+
 Jika beranda menampilkan "Gagal terhubung ke server", berarti backend belum berjalan. Jalankan `npm run dev` di folder `server`.
 
 ### Pengujian
@@ -65,6 +67,7 @@ Salin `server/.env.example` (pengembangan) atau `server/.env.production.example`
 | `NODE_ENV` | `development` atau `production`. Di production cookie sesi otomatis `Secure`. |
 | `TRUST_PROXY_HOPS` | Jumlah proxy di depan server: `1` untuk Render saja, `2` bila lewat rewrite Vercel. |
 | `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, `ADMIN_SEED_NAME` | Akun admin yang dibuat saat `npm run db:seed`. |
+| `SUPERADMIN_SEED_EMAIL`, `SUPERADMIN_SEED_PASSWORD`, `SUPERADMIN_SEED_NAME` | Opsional. Akun Superadmin (kelola staf). Kosong di lokal = akun bawaan `superadmin@syamflorist.id`; di production wajib diisi password kuat. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | Penyimpanan foto. Kosong saat pengembangan = foto disimpan di `server/uploads`. **Wajib di production.** |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_TIMEOUT_MS`, `AI_MAX_RECOMMENDATIONS` | Rekomendasi bunga AI. Kosong = halaman rekomendasi menampilkan pesan "asisten sedang sibuk". |
 | `WA_GATEWAY_TOKEN`, `WA_GATEWAY_BASE_URL`, `WA_ADMIN_TARGET`, `WA_RETRY_MAX`, `WA_RETRY_DELAY_MS` | Notifikasi WhatsApp lewat Fonnte. `WA_ADMIN_TARGET` = nomor admin berformat `62...`. Token kosong = notifikasi tercatat "Gagal". |
