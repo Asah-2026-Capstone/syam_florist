@@ -47,6 +47,10 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
 export type WaStatus = 'TERKIRIM' | 'GAGAL'
 
+// Peran akun panel admin: Superadmin = seluruh akses Admin + mengelola akun staf
+export const ROLES = ['SUPERADMIN', 'ADMIN'] as const
+export type Role = (typeof ROLES)[number]
+
 // ===== Pesanan custom (docs/SPEK-CUSTOM.md) =====
 
 export const CUSTOM_KINDS = ['BUKET', 'BUKET_UANG', 'BUNGA_MEJA', 'PAPAN', 'STANDING'] as const

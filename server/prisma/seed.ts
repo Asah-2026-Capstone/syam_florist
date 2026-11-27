@@ -29,17 +29,44 @@ function required(name: string) {
 
 const date = (d: string) => new Date(`${d}T00:00:00.000Z`)
 
-async function main() {
-  // ===== Admin =====
-  const email = required('ADMIN_SEED_EMAIL').toLowerCase()
-  const password = required('ADMIN_SEED_PASSWORD')
-  if (password.length < 8) throw new Error('ADMIN_SEED_PASSWORD minimal 8 karakter.')
-  const passwordHash = await bcrypt.hash(password, 12)
+/** Buat atau perbarui akun dari .env: password, nama, dan peran selalu disamakan dengan isi .env */
+async function seedAccount(a: { email: string; password: string; passwordVar: string; name: string; role: 'SUPERADMIN' | 'ADMIN' }) {
+  if (a.password.length < 8) {
+    // Di production password wajib kuat; di lokal boleh pendek agar mudah dicoba
+    if (process.env.NODE_ENV === 'production') throw new Error(`${a.passwordVar} minimal 8 karakter.`)
+    console.warn(`Peringatan: ${a.passwordVar} kurang dari 8 karakter. Hanya boleh untuk pengembangan lokal.`)
+  }
+  const passwordHash = await bcrypt.hash(a.password, 12)
   await prisma.user.upsert({
-    where: { email },
-    update: { passwordHash, name: process.env.ADMIN_SEED_NAME ?? 'Pemilik Syam Florist' },
-    create: { email, passwordHash, name: process.env.ADMIN_SEED_NAME ?? 'Pemilik Syam Florist', role: 'ADMIN' },
+    where: { email: a.email },
+    update: { passwordHash, name: a.name, role: a.role, isActive: true },
+    create: { email: a.email, passwordHash, name: a.name, role: a.role },
   })
+}
+
+async function main() {
+  // ===== Akun panel admin =====
+  // ADMIN_SEED_* = akun Admin (operasional toko). SUPERADMIN_SEED_* (opsional) = akun Superadmin terpisah
+  // yang mengelola staf. Bila Superadmin tidak diisi, akun Admin dari .env sekaligus menjadi Superadmin.
+  const superEmail = process.env.SUPERADMIN_SEED_EMAIL?.trim().toLowerCase()
+  const adminEmail = required('ADMIN_SEED_EMAIL').toLowerCase()
+  if (superEmail && superEmail === adminEmail) throw new Error('SUPERADMIN_SEED_EMAIL harus berbeda dari ADMIN_SEED_EMAIL.')
+  await seedAccount({
+    email: adminEmail,
+    password: required('ADMIN_SEED_PASSWORD'),
+    passwordVar: 'ADMIN_SEED_PASSWORD',
+    name: process.env.ADMIN_SEED_NAME ?? 'Pemilik Syam Florist',
+    role: superEmail ? 'ADMIN' : 'SUPERADMIN',
+  })
+  if (superEmail) {
+    await seedAccount({
+      email: superEmail,
+      password: required('SUPERADMIN_SEED_PASSWORD'),
+      passwordVar: 'SUPERADMIN_SEED_PASSWORD',
+      name: process.env.SUPERADMIN_SEED_NAME ?? 'Superadmin Syam Florist',
+      role: 'SUPERADMIN',
+    })
+  }
 
   // ===== Setting toko (rekening dari env, bukan dari kode frontend) =====
   const setting = {
@@ -211,7 +238,7 @@ async function main() {
     prisma.customRate.count(),
   ])
   console.log(
-    `Seed selesai: ${counts[0]} admin, ${counts[1]} produk, ${counts[2]} pesanan, ${counts[3]} ulasan, ` +
+    `Seed selesai: ${counts[0]} akun staf, ${counts[1]} produk, ${counts[2]} pesanan, ${counts[3]} ulasan, ` +
       `${counts[4]} bunga, ${counts[5]} warna, ${counts[6]} tarif custom.`,
   )
 }

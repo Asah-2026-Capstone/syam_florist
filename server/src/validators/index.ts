@@ -25,6 +25,7 @@ import {
   ORDER_STATUSES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
+  ROLES,
   SETTABLE_PAYMENT_STATUSES,
 } from '@shared/types'
 
@@ -220,6 +221,28 @@ export const loginSchema = z.object({
   email: z.string({ required_error: 'Email wajib diisi.' }).trim().toLowerCase().email('Format email belum benar.'),
   password: z.string({ required_error: 'Password wajib diisi.' }).min(1, 'Password wajib diisi.').max(200),
 })
+
+// ===== Superadmin: kelola akun staf =====
+const staffName = z.string({ required_error: 'Nama wajib diisi.' }).trim().min(2, 'Nama minimal 2 karakter.').max(60, 'Nama maksimal 60 karakter.')
+const staffPassword = z
+  .string({ required_error: 'Password wajib diisi.' })
+  .min(8, 'Password minimal 8 karakter.')
+  .max(72, 'Password maksimal 72 karakter.')
+const staffRole = z.enum(ROLES, { errorMap: () => ({ message: 'Peran tidak valid.' }) })
+
+export const createStaffSchema = z.object({
+  name: staffName,
+  email: loginSchema.shape.email,
+  password: staffPassword,
+  role: staffRole.default('ADMIN'),
+})
+
+export const updateStaffSchema = z
+  .object({ name: staffName.optional(), role: staffRole.optional(), isActive: z.boolean().optional() })
+  .strict()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: 'Tidak ada perubahan yang dikirim.' })
+
+export const resetStaffPasswordSchema = z.object({ password: staffPassword })
 
 // ===== Admin: produk (Bab 6 E) =====
 export const productDataSchema = z

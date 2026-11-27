@@ -10,6 +10,7 @@ import type {
   Occasion,
   OrderSource,
   OrderStatus,
+  Role,
   OrderType,
   PaymentMethod,
   PaymentStatus,
@@ -62,6 +63,11 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   DIPROSES: 'Diproses',
   SELESAI: 'Selesai',
   DIBATALKAN: 'Dibatalkan',
+}
+
+export const ROLE_LABEL: Record<Role, string> = {
+  SUPERADMIN: 'Superadmin',
+  ADMIN: 'Admin',
 }
 
 export const SOURCE_LABEL: Record<OrderSource, string> = {

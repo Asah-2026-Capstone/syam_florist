@@ -1,6 +1,6 @@
 // Skema Zod untuk seluruh form. Aturan mengikuti PRD Bab 6. Skema yang sama akan dipakai ulang di backend (Tahap 2).
 import { z } from 'zod'
-import { CATEGORIES, FULFILLMENT_METHODS, OCCASIONS, PAYMENT_METHODS, SETTABLE_PAYMENT_STATUSES } from './types'
+import { CATEGORIES, FULFILLMENT_METHODS, OCCASIONS, PAYMENT_METHODS, ROLES, SETTABLE_PAYMENT_STATUSES } from './types'
 import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from './dates'
 import { formatDate } from './format'
 import { isValidWhatsapp } from './phone'
@@ -172,6 +172,20 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password wajib diisi.'),
 })
 export type LoginValues = z.infer<typeof loginSchema>
+
+// ===== Kelola staf (Superadmin) — sama dengan validator server =====
+const staffName = z.string().trim().min(2, 'Nama minimal 2 karakter.').max(60, 'Nama maksimal 60 karakter.')
+export const staffPassword = z.string().min(8, 'Password minimal 8 karakter.').max(72, 'Password maksimal 72 karakter.')
+export const staffCreateSchema = z.object({
+  name: staffName,
+  email: loginSchema.shape.email,
+  password: staffPassword,
+  role: z.enum(ROLES),
+})
+export type StaffCreateValues = z.infer<typeof staffCreateSchema>
+export const staffEditSchema = z.object({ name: staffName, role: z.enum(ROLES) })
+export type StaffEditValues = z.infer<typeof staffEditSchema>
+export const staffPasswordSchema = z.object({ password: staffPassword })
 
 // ===== Produk (Bab 6 E) =====
 export const productFormSchema = z

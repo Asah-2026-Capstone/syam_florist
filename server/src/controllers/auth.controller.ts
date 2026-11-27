@@ -15,9 +15,9 @@ export async function login(req: Request, res: Response) {
   const user = await prisma.user.findUnique({ where: { email } })
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH)
   if (!user || !valid) throw new AppError('UNAUTHORIZED', 'Email atau password salah. Periksa kembali lalu coba lagi.')
-  const session = { sub: user.id, email: user.email, name: user.name }
-  setSessionCookie(res, session)
-  ok(res, { email: user.email, name: user.name })
+  if (!user.isActive) throw new AppError('UNAUTHORIZED', 'Akun Anda sudah dinonaktifkan. Hubungi Superadmin toko.')
+  setSessionCookie(res, { sub: user.id })
+  ok(res, { id: user.id, email: user.email, name: user.name, role: user.role })
 }
 
 // POST /api/admin/auth/logout
@@ -29,5 +29,5 @@ export async function logout(_req: Request, res: Response) {
 // GET /api/admin/auth/me — dipakai route guard frontend
 export async function me(req: Request, res: Response) {
   const admin = req.admin!
-  ok(res, { email: admin.email, name: admin.name })
+  ok(res, { id: admin.sub, email: admin.email, name: admin.name, role: admin.role })
 }
