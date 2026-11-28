@@ -2,7 +2,7 @@
 import { Prisma, type Order as DbOrder, type OrderItem as DbOrderItem } from '@prisma/client'
 import type { AdminOrderRow, OrderStatusResult, OrderSummary } from '@shared/api-types'
 import { statusValueLabel } from '@shared/labels'
-import { generateOrderCode } from '@shared/order-code'
+import { generateOrderCode, type OrderCodePrefix } from '@shared/order-code'
 import { PROOF_UPLOAD_MINUTES, derivedOrderFlags, hasPendingProof, orderDpAmount } from '@shared/order-rules'
 import { AppError } from '../lib/errors'
 import { prisma } from '../lib/prisma'
@@ -27,11 +27,11 @@ export function estimateTotal(customItems: { estimateMin: number; estimateMax: n
   }
 }
 
-/** Jalankan pembuatan pesanan dengan kode baru; ulangi bila kode kebetulan sudah dipakai */
-export async function withUniqueCode<T>(create: (code: string) => Promise<T>): Promise<T> {
+/** Jalankan pembuatan pesanan dengan kode baru berawalan jenis pesanan; ulangi bila kode kebetulan sudah dipakai */
+export async function withUniqueCode<T>(prefix: OrderCodePrefix, create: (code: string) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      return await create(generateOrderCode())
+      return await create(generateOrderCode(prefix))
     } catch (err) {
       const duplicate =
         err instanceof Prisma.PrismaClientKnownRequestError &&

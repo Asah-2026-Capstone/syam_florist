@@ -102,6 +102,22 @@ export function useOrderMutations(id: string) {
   }
 }
 
+/** Hapus pesanan (Superadmin). Detail pesanan yang dihapus tidak dimuat ulang agar tidak muncul "tidak ditemukan" sebelum pindah halaman. */
+export function useDeleteOrder(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (confirmCode: string) => admin.deleteOrder(id, confirmCode),
+    onSuccess: () => {
+      const detail = qk.adminOrder(id)
+      qc.invalidateQueries({ queryKey: ['admin'], predicate: (q) => !detail.every((part, i) => q.queryKey[i] === part) })
+      // Jumlah terjual & ulasan beranda bisa berubah
+      qc.invalidateQueries({ queryKey: ['products'] })
+      qc.invalidateQueries({ queryKey: ['product'] })
+      qc.invalidateQueries({ queryKey: qk.reviews })
+    },
+  })
+}
+
 export function useCreateManualTransaction() {
   const invalidate = useInvalidateAdmin()
   return useMutation({ mutationFn: admin.createManualTransaction, onSuccess: invalidate })

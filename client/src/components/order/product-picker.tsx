@@ -1,7 +1,7 @@
 // Pemilih produk katalog bergambar untuk form pesanan (pengganti dropdown).
 // Ketuk untuk memilih, ketuk lagi untuk membatalkan; jumlah diatur di form setelah panel ditutup.
 import * as React from 'react'
-import { Check, Search, SearchX } from 'lucide-react'
+import { Check, ChevronUp, Search, SearchX, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ProductImage } from '@/components/product/product-image'
 import { ChipRow, FilterChip } from '@/components/shared/filter-chip'
@@ -25,6 +25,15 @@ interface ProductPickerProps {
 export function ProductPicker({ open, onOpenChange, products, selectedIds, onToggle, max }: ProductPickerProps) {
   const [q, setQ] = React.useState('')
   const [category, setCategory] = React.useState<Category | null>(null)
+  const [trayOpen, setTrayOpen] = React.useState(false)
+
+  // Urut sesuai urutan dipilih
+  const selected = selectedIds.map((id) => products.find((p) => p.id === id)).filter((p): p is Product => !!p)
+
+  // Daftar ditutup lagi saat panel ditutup atau semua pilihan dibatalkan
+  React.useEffect(() => {
+    if (!open || selected.length === 0) setTrayOpen(false)
+  }, [open, selected.length])
 
   // Hanya kategori yang punya produk
   const categories = CATEGORIES.filter((c) => products.some((p) => p.category === c))
@@ -120,10 +129,46 @@ export function ProductPicker({ open, onOpenChange, products, selectedIds, onTog
         </div>
 
         <div className="border-t border-outline-variant bg-surface-container-lowest">
+          {trayOpen && selected.length > 0 && (
+            <div id="selected-tray" className="border-b border-outline-variant">
+              <ul className="mx-auto flex max-h-[38dvh] w-full max-w-5xl animate-fade-up flex-col gap-2 overflow-y-auto px-4 py-3 sm:px-6" aria-label="Produk dipilih">
+                {selected.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 rounded-xl bg-surface p-2 pr-1">
+                    <ProductImage src={p.imageUrls[0]} alt="" width={96} sizes="56px" className="aspect-square w-14 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-1 text-label-lg text-on-surface">{p.name}</p>
+                      <p className="text-body-sm tabular-nums text-secondary">{formatRupiah(p.price)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onToggle(p)}
+                      aria-label={`Batalkan ${p.name}`}
+                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-error/10 hover:text-error"
+                    >
+                      <X className="size-5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="mx-auto flex w-full max-w-5xl items-center gap-3 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
-            <p className="min-w-0 flex-1 text-body-sm text-on-surface-variant" aria-live="polite">
-              {selectedIds.length > 0 ? `${selectedIds.length} produk dipilih` : 'Belum ada produk dipilih'}
-            </p>
+            <div className="min-w-0 flex-1" aria-live="polite">
+              {selected.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setTrayOpen((o) => !o)}
+                  aria-expanded={trayOpen}
+                  aria-controls="selected-tray"
+                  className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-label-lg text-primary transition-colors hover:bg-primary/5"
+                >
+                  {selected.length} produk dipilih
+                  <ChevronUp className={cn('size-4 transition-transform duration-200', !trayOpen && 'rotate-180')} aria-hidden="true" />
+                </button>
+              ) : (
+                <p className="text-body-sm text-on-surface-variant">Belum ada produk dipilih</p>
+              )}
+            </div>
             <Button type="button" size="lg" onClick={() => onOpenChange(false)}>
               Selesai
             </Button>

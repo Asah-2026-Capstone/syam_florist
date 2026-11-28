@@ -15,11 +15,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function OrderDetailsList({ order }: { order: Order & { product: Pick<Product, 'slug'> | null } }) {
+  const mixed = order.customItems.length > 0
   return (
     <dl>
       <Row label="Jenis">{ORDER_TYPE_LABEL[order.type]}</Row>
-      {order.customItems.length > 0 ? null : order.items.length > 1 ? (
-        <Row label="Produk">
+      {/* Pesanan campuran: produk katalog tetap dirinci walau ada rangkaian custom */}
+      {order.items.length > 1 || (order.items.length > 0 && mixed) ? (
+        <Row label={mixed ? 'Produk katalog' : 'Produk'}>
           <ul className="flex flex-col gap-1.5">
             {order.items.map((item) => (
               <li key={item.id} className="flex justify-between gap-3">
@@ -31,7 +33,7 @@ export function OrderDetailsList({ order }: { order: Order & { product: Pick<Pro
             ))}
           </ul>
         </Row>
-      ) : (
+      ) : mixed ? null : (
         <Row label="Produk">
           {order.product ? (
             <Link to={`/produk/${order.product.slug}`} className="text-secondary underline underline-offset-2">

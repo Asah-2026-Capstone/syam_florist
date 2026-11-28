@@ -171,13 +171,28 @@ describe('pemesanan', () => {
   })
 
   let code = ''
-  it('berhasil: kode SF-YYMMDD-XXXX, harga dari database, WA dinormalkan', async () => {
+  it('berhasil: kode JENIS-YYMMDD-XXXX, harga dari database, WA dinormalkan', async () => {
     const res = await request(app).post('/api/orders').send(validOrder({ items: [{ productId: 'prd_mawar_merah_wisuda', quantity: 2, unitPrice: 1000 }], totalPrice: 2000 }))
     expect(res.status).toBe(201)
     code = res.body.data.code
-    expect(code).toMatch(/^SF-\d{6}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}$/)
+    expect(code).toMatch(/^BKT-\d{6}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}$/)
     const order = await prisma.order.findUnique({ where: { code } })
     expect(order).toMatchObject({ unitPrice: 350000, totalPrice: 700000, customerPhone: '6281234567890', paymentStatus: 'MENUNGGU_PEMBAYARAN', orderStatus: 'MENUNGGU_KONFIRMASI' })
+  })
+  it('awalan kode mengikuti isi pesanan: papan, custom, campuran', async () => {
+    const prefixOf = async (body: Record<string, unknown>) => {
+      const res = await request(app).post('/api/orders').send(body)
+      expect(res.status).toBe(201)
+      return String(res.body.data.code).slice(0, 4)
+    }
+    expect(await prefixOf(validOrder({ items: [{ productId: 'prd_papan_grand_opening', quantity: 1 }] }))).toBe('PPN-')
+    expect(await prefixOf(customOrder())).toBe('CST-')
+    expect(await prefixOf(customOrder({}, { items: [{ productId: 'prd_lili_campur', quantity: 1 }] }))).toBe('CMP-')
+    expect(
+      await prefixOf(validOrder({ items: [{ productId: 'prd_lili_campur', quantity: 1 }, { productId: 'prd_papan_grand_opening', quantity: 1 }] })),
+    ).toBe('CMP-')
+    // Kode pesanan lama (SF-) tetap bisa dibuka
+    expect((await request(app).get('/api/orders/SF-260612-K7P2')).status).toBe(200)
   })
   it('katalog: batas bayar tersimpan 15 menit sejak pesanan dibuat', async () => {
     const order = await prisma.order.findUniqueOrThrow({ where: { code } })
@@ -406,6 +421,15 @@ describe('admin: pesanan & status', () => {
     expect(ok.status).toBe(201)
     const order = await prisma.order.findUniqueOrThrow({ where: { id: ok.body.data.id } })
     expect(order).toMatchObject({ source: 'MANUAL', totalPrice: 300000, amountPaid: 300000, orderStatus: 'SELESAI', productId: null })
+    // Nama produk bebas (tanpa katalog) → SF; produk katalog → awalan jenisnya
+    expect(order.code).toMatch(/^SF-/)
+    const fromCatalog = await agent
+      .post('/api/admin/transactions')
+      .send({ productId: 'prd_lili_campur', quantity: 1, unitPrice: 250000, paymentMethod: 'TUNAI', paymentStatus: 'LUNAS' })
+    expect(fromCatalog.body.data.code).toMatch(/^BKT-/)
+    // Bersihkan agar tidak ikut terhitung di pengujian laporan & produk terlaris
+    await prisma.order.delete({ where: { id: fromCatalog.body.data.id } })
+    await prisma.product.update({ where: { id: 'prd_lili_campur' }, data: { soldCount: { decrement: 1 } } })
   })
 })
 
@@ -1149,6 +1173,44 @@ describe('superadmin: kelola akun staf', () => {
     expect((await agent.get('/api/admin/auth/me')).status).toBe(401)
     expect((await owner.delete(`/api/admin/staff/${staff.id}`)).status).toBe(404)
     expect((await owner.patch(`/api/admin/staff/${staff.id}`).send({ name: 'Siapa Saja' })).status).toBe(404)
+  })
+
+  it('hapus pesanan: khusus Superadmin, wajib ketik kode; jumlah terjual dikembalikan, bukti & ulasan ikut terhapus', async () => {
+    const owner = await superAgent()
+    const admin = await adminAgent()
+    const created = await request(app)
+      .post('/api/orders')
+      .send(validOrder({ customerName: 'Pengujian Hapus', items: [{ productId: 'prd_pastel_sidang', quantity: 1 }] }))
+    expect(created.status).toBe(201)
+    const order = await prisma.order.findUniqueOrThrow({ where: { code: created.body.data.code } })
+    const soldBefore = (await prisma.product.findUniqueOrThrow({ where: { id: 'prd_pastel_sidang' } })).soldCount
+    // Sudah DP (menambah jumlah terjual), punya bukti transfer dan ulasan
+    expect((await owner.patch(`/api/admin/orders/${order.id}/payment-status`).send({ to: 'DP', amountPaid: 88000 })).status).toBe(200)
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: 'prd_pastel_sidang' } })).soldCount).toBe(soldBefore + 1)
+    await prisma.paymentProof.create({ data: { orderId: order.id, imageUrl: '/uploads/uji.png', amount: 88000, transferAt: new Date() } })
+    await prisma.review.create({ data: { orderId: order.id, customerName: 'Pengujian H.', rating: 5, comment: 'Ulasan untuk pesanan yang dihapus.' } })
+
+    const url = `/api/admin/orders/${order.id}`
+    // Admin biasa tidak boleh menghapus
+    expect((await admin.delete(url).send({ confirmCode: order.code })).status).toBe(403)
+    // Kode konfirmasi salah atau kosong
+    const wrong = await owner.delete(url).send({ confirmCode: 'SF-000000-ZZZZ' })
+    expect(wrong.status).toBe(400)
+    expect(wrong.body.error.fields.confirmCode).toContain(order.code)
+    expect((await owner.delete(url).send({})).status).toBe(400)
+    expect(await prisma.order.count({ where: { id: order.id } })).toBe(1)
+
+    // Kode diketik huruf kecil tetap diterima
+    const ok = await owner.delete(url).send({ confirmCode: order.code.toLowerCase() })
+    expect(ok.status).toBe(200)
+    expect(await prisma.order.count({ where: { id: order.id } })).toBe(0)
+    expect(await prisma.paymentProof.count({ where: { orderId: order.id } })).toBe(0)
+    expect(await prisma.orderItem.count({ where: { orderId: order.id } })).toBe(0)
+    expect(await prisma.review.count({ where: { customerName: 'Pengujian H.' } })).toBe(0)
+    expect((await prisma.product.findUniqueOrThrow({ where: { id: 'prd_pastel_sidang' } })).soldCount).toBe(soldBefore)
+    expect((await owner.get(url)).status).toBe(404)
+    expect((await owner.delete(url).send({ confirmCode: order.code })).status).toBe(404)
+    expect((await request(app).get(`/api/orders/${order.code}`)).status).toBe(404)
   })
 })
 

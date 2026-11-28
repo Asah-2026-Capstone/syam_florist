@@ -4,9 +4,11 @@ import type { AdminOrderDetail, DashboardData, Paginated, AdminOrderRow } from '
 import { addDays, todayWib } from '@shared/dates'
 import { formatRupiah } from '@shared/format'
 import { isOutsideEstimate } from '@shared/custom-estimate'
+import { orderCodePrefix } from '@shared/order-code'
 import { checkOrderTransition, checkPaymentTransition, orderLines, proofUploadDeadline } from '@shared/order-rules'
 import { normalizeWhatsapp } from '@shared/phone'
 import { TIME_SLOTS } from '@shared/dates'
+import { invalidateCatalog } from '../lib/cache'
 import { AppError, parse } from '../lib/errors'
 import { ok } from '../lib/http'
 import { prisma } from '../lib/prisma'
@@ -25,6 +27,7 @@ import {
   adminNoteSchema,
   adminOrderQuerySchema,
   customPriceSchema,
+  deleteOrderSchema,
   manualTransactionSchema,
   orderStatusSchema,
   paymentStatusSchema,
@@ -410,6 +413,30 @@ export async function resendWhatsapp(req: Request, res: Response) {
   })
 }
 
+// DELETE /api/admin/orders/:id — hapus permanen, khusus Superadmin (requireSuperadmin di admin.routes).
+// Untuk pesanan palsu/spam/uji coba. Rincian, bukti transfer, dan riwayat status ikut terhapus (cascade);
+// ulasan dari pesanan ini ikut dihapus agar tidak tampil di beranda tanpa pesanan asalnya.
+export async function deleteOrder(req: Request, res: Response) {
+  const id = idParam(req)
+  const { confirmCode } = parse(deleteOrderSchema, req.body ?? {})
+  const order = await prisma.order.findUnique({ where: { id }, select: { id: true, code: true, paymentStatus: true } })
+  if (!order) throw new AppError('NOT_FOUND', 'Pesanan tidak ditemukan.')
+  if (confirmCode !== order.code) {
+    throw new AppError('VALIDATION_ERROR', 'Kode konfirmasi tidak sama dengan kode pesanan.', { confirmCode: `Ketik ${order.code} untuk menghapus.` })
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Pesanan yang sudah DP/Lunas sempat menambah jumlah terjual produk: kembalikan dulu
+    await adjustSoldCount(tx, order.id, order.paymentStatus, 'MENUNGGU_PEMBAYARAN')
+    await tx.review.deleteMany({ where: { orderId: order.id } })
+    await tx.order.delete({ where: { id: order.id } })
+  })
+  // Produk terlaris & ulasan beranda ikut berubah
+  invalidateCatalog()
+  console.info(`[admin] pesanan ${order.code} dihapus oleh ${req.admin?.email ?? 'tidak diketahui'}`)
+  ok(res, { deleted: true })
+}
+
 // POST /api/admin/transactions — transaksi manual di toko / WhatsApp
 export async function createTransaction(req: Request, res: Response) {
   const v = parse(manualTransactionSchema, req.body)
@@ -422,7 +449,8 @@ export async function createTransaction(req: Request, res: Response) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }).format(now))
   const slot = TIME_SLOTS.find((s) => Number(s.slice(0, 2)) >= hour) ?? TIME_SLOTS[TIME_SLOTS.length - 1]
 
-  const order = await withUniqueCode((code) =>
+  // Produk katalog → awalan jenisnya; nama produk bebas (tanpa katalog) → SF
+  const order = await withUniqueCode(orderCodePrefix(product ? [product.category] : []), (code) =>
     prisma.$transaction(async (tx) => {
       const created = await tx.order.create({
         data: {

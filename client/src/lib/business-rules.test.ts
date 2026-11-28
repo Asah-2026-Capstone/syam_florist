@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { TIME_SLOTS, addDays, pickupDateBounds, todayWib } from './dates'
 import { formatPhone, formatRupiah } from './format'
-import { ORDER_CODE_PATTERN, generateOrderCode } from './order-code'
+import { ORDER_CODE_PATTERN, generateOrderCode, orderCodePrefix } from './order-code'
 import { checkOrderTransition, checkPaymentTransition, countsAsRevenue, dpAmount, hasPendingProof } from './order-rules'
 import { isValidWhatsapp, normalizeWhatsapp } from './phone'
 import { imageSrcSet, imageUrl } from './images'
@@ -46,17 +46,32 @@ describe('nomor WhatsApp', () => {
 })
 
 describe('kode pesanan', () => {
-  it('format SF-YYMMDD-XXXX tanpa karakter membingungkan', () => {
+  it('format JENIS-YYMMDD-XXXX tanpa karakter membingungkan', () => {
     for (let i = 0; i < 200; i++) {
-      const code = generateOrderCode(NOW)
+      const code = generateOrderCode('BKT', NOW)
       expect(code).toMatch(ORDER_CODE_PATTERN)
-      expect(code.startsWith('SF-261101-')).toBe(true)
+      expect(code.startsWith('BKT-261101-')).toBe(true)
       expect(code.slice(-4)).not.toMatch(/[01OIL]/)
     }
   })
-  it('contoh kode PRD valid', () => {
+  it('awalan dari isi pesanan', () => {
+    expect(orderCodePrefix(['BUKET_WISUDA'])).toBe('BKT')
+    expect(orderCodePrefix(['BUKET_MAWAR', 'BUKET_UANG'])).toBe('BKT')
+    expect(orderCodePrefix(['KARANGAN_PAPAN'])).toBe('PPN')
+    expect(orderCodePrefix(['STANDING_FLOWER'])).toBe('STF')
+    expect(orderCodePrefix(['BUNGA_MEJA'])).toBe('BMJ')
+    expect(orderCodePrefix(['DEKORASI_ACARA'])).toBe('DKR')
+    expect(orderCodePrefix(['BUKET_LILI', 'KARANGAN_PAPAN'])).toBe('CMP')
+    expect(orderCodePrefix([], true)).toBe('CST')
+    expect(orderCodePrefix(['BUKET_LILI'], true)).toBe('CMP')
+    expect(orderCodePrefix([])).toBe('SF')
+  })
+  it('kode lama SF tetap valid; awalan asing ditolak', () => {
     expect(ORDER_CODE_PATTERN.test('SF-260612-K7P2')).toBe(true)
-    expect(ORDER_CODE_PATTERN.test('SF-260613-M3QA')).toBe(true)
+    expect(ORDER_CODE_PATTERN.test('BKT-261128-K7P2')).toBe(true)
+    expect(ORDER_CODE_PATTERN.test('CMP-261128-M3QA')).toBe(true)
+    expect(ORDER_CODE_PATTERN.test('XYZ-261128-K7P2')).toBe(false)
+    expect(ORDER_CODE_PATTERN.test('BKT-WIS-001')).toBe(false)
   })
 })
 

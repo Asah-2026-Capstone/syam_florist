@@ -27,6 +27,7 @@ adminRouter.patch('/orders/:id/custom-price', asyncHandler(orders.updateCustomPr
 adminRouter.patch('/orders/:id/shipping-fee', asyncHandler(orders.updateShippingFee))
 adminRouter.patch('/orders/:id/note', asyncHandler(orders.updateNote))
 adminRouter.post('/orders/:id/resend-wa', asyncHandler(orders.resendWhatsapp))
+adminRouter.delete('/orders/:id', requireSuperadmin, asyncHandler(orders.deleteOrder))
 adminRouter.post('/transactions', asyncHandler(orders.createTransaction))
 
 const productImages = imageUpload(6).array('images', 6)

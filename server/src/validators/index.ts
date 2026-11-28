@@ -182,7 +182,7 @@ export const orderCodeParam = z
   .string()
   .trim()
   .transform((v) => v.toUpperCase())
-  .refine((v) => ORDER_CODE_PATTERN.test(v), 'Format kode pesanan: SF-YYMMDD-XXXX.')
+  .refine((v) => ORDER_CODE_PATTERN.test(v), 'Format kode pesanan: JENIS-YYMMDD-XXXX, contoh BKT-261128-K7P2.')
 
 export const checkOrderSchema = z.object({ phone: whatsapp })
 
@@ -346,6 +346,14 @@ export const shippingFeeSchema = z.object({
 
 export const adminNoteSchema = z.object({
   note: z.string().trim().max(1000, 'Catatan maksimal 1000 karakter.'),
+})
+
+/** Hapus pesanan (khusus Superadmin): kode pesanan diketik ulang sebagai pengaman salah klik */
+export const deleteOrderSchema = z.object({
+  confirmCode: z
+    .string({ required_error: 'Ketik kode pesanan untuk konfirmasi.' })
+    .trim()
+    .transform((v) => v.toUpperCase()),
 })
 
 // ===== Admin: transaksi manual (Bab 6 F) =====

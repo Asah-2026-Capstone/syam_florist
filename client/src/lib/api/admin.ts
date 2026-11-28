@@ -107,3 +107,7 @@ export const updateStaff = (id: string, input: { name?: string; role?: Role; isA
 export const resetStaffPassword = (id: string, password: string) =>
   request<{ ok: true }>(`/admin/staff/${id}/password`, { method: 'PATCH', json: { password } })
 export const deleteStaff = (id: string) => request<{ deleted: true }>(`/admin/staff/${id}`, { method: 'DELETE' })
+
+/** Khusus Superadmin: hapus permanen, kode pesanan diketik ulang sebagai konfirmasi */
+export const deleteOrder = (id: string, confirmCode: string) =>
+  request<{ deleted: true }>(`/admin/orders/${id}`, { method: 'DELETE', json: { confirmCode } })

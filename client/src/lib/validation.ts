@@ -151,7 +151,7 @@ export const checkOrderSchema = z.object({
     .trim()
     .min(1, 'Kode pesanan wajib diisi.')
     .transform((v) => v.toUpperCase())
-    .refine((v) => ORDER_CODE_PATTERN.test(v), 'Format kode pesanan: SF-YYMMDD-XXXX, contoh SF-260612-K7P2.'),
+    .refine((v) => ORDER_CODE_PATTERN.test(v), 'Format kode pesanan: JENIS-YYMMDD-XXXX, contoh BKT-261128-K7P2.'),
   phone: whatsapp,
 })
 export type CheckOrderValues = z.infer<typeof checkOrderSchema>

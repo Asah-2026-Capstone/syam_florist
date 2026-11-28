@@ -146,8 +146,8 @@ export default function CekPesanan() {
         noValidate
         className="mt-8 grid gap-4 rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-5 shadow-card md:grid-cols-[1fr_1fr_auto] md:items-start md:p-6"
       >
-        <Field id="code" label="Kode pesanan" required error={errors.code?.message} hint="Contoh: SF-260612-K7P2">
-          <Input {...form.register('code')} icon={<Hash aria-hidden="true" />} placeholder="SF-YYMMDD-XXXX" autoCapitalize="characters" autoComplete="off" className="uppercase" />
+        <Field id="code" label="Kode pesanan" required error={errors.code?.message} hint="Contoh: BKT-261128-K7P2 (pesanan lama: SF-260612-K7P2)">
+          <Input {...form.register('code')} icon={<Hash aria-hidden="true" />} placeholder="BKT-261128-K7P2" autoCapitalize="characters" autoComplete="off" className="uppercase" />
         </Field>
         <Field id="phone" label="Nomor WhatsApp" required error={errors.phone?.message}>
           <Input {...form.register('phone')} icon={<Phone aria-hidden="true" />} type="tel" inputMode="tel" autoComplete="tel" placeholder="0812 3456 7890" />

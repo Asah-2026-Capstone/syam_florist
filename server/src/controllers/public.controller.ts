@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL } from '@shared/labels'
+import { orderCodePrefix } from '@shared/order-code'
 import { orderSummaryName, proofUploadDeadline } from '@shared/order-rules'
 import { normalizeWhatsapp } from '@shared/phone'
 import { cached } from '../lib/cache'
@@ -114,8 +115,13 @@ export async function createOrder(req: Request, res: Response) {
   const totalPrice = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
   const isCustom = data.type === 'CUSTOM'
   const now = new Date()
+  // Awalan kode dari isi pesanan: BKT/PPN/STF/BMJ/DKR, CST (custom), atau CMP (campuran)
+  const prefix = orderCodePrefix(
+    found.map((p) => p.category),
+    customItems.length > 0,
+  )
 
-  const order = await withUniqueCode((code) =>
+  const order = await withUniqueCode(prefix, (code) =>
     prisma.order.create({
       data: {
         code,

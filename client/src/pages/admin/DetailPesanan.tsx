@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { CustomItemsCard, SendPriceCard, ShippingFeeCard } from '@/components/admin/custom-order-panels'
+import { DeleteOrderCard } from '@/components/admin/delete-order-card'
 import { ORDER_ACTION_LABEL, OrderStatusDialog, PaymentStatusDialog } from '@/components/admin/status-dialogs'
 import { Field } from '@/components/shared/field'
 import { WhatsappIcon, whatsappLink } from '@/components/shared/misc'
@@ -32,7 +33,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
-import { useAdminOrder, useOrderMutations } from '@/hooks/queries'
+import { useAdminOrder, useOrderMutations, useSession } from '@/hooks/queries'
 import type { AdminOrderDetail } from '@/lib/api/admin'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { imageUrl } from '@/lib/images'
@@ -325,6 +326,7 @@ export default function DetailPesanan() {
   const { id = '' } = useParams()
   const query = useAdminOrder(id)
   const mutations = useOrderMutations(id)
+  const isSuperadmin = useSession().data?.role === 'SUPERADMIN'
   const [paymentTarget, setPaymentTarget] = React.useState<PaymentStatus | null>(null)
   const [statusTarget, setStatusTarget] = React.useState<OrderStatus | null>(null)
   const [refPreview, setRefPreview] = React.useState<string | null>(null)
@@ -528,6 +530,7 @@ export default function DetailPesanan() {
             </>
           )}
           <WhatsappCard order={order} />
+          {isSuperadmin && <DeleteOrderCard order={order} />}
         </div>
       </div>
 
