@@ -1,4 +1,6 @@
 // Data produk katalog. Semua foto adalah foto asli toko di client/public/images/products.
+// Nama dan harga mengikuti daftar harga dari tim data (Desember 2026).
+// Nama = nama dari tim data + ciri foto, agar tidak ada dua produk bernama sama.
 import type { Category, Occasion } from '@prisma/client'
 
 export interface SeedProduct {
@@ -18,11 +20,11 @@ export interface SeedProduct {
 export const SEED_PRODUCTS: SeedProduct[] = [
   {
     id: 'prd_mawar_merah_wisuda',
-    name: 'Buket Mawar Merah Wisuda Elegan',
+    name: 'Buket Bunga Wisuda – Mawar Merah Elegan',
     slug: 'buket-mawar-merah-wisuda-elegan',
     category: 'BUKET_MAWAR',
     occasions: ['WISUDA'],
-    price: 350000,
+    price: 50000,
     description:
       "Mawar merah segar di bagian tengah, dikelilingi mawar pink lembut dan taburan baby's breath putih. Dibalut kertas krem bertepi emas berpadu marun, diikat pita satin merah. Cocok untuk merayakan kelulusan.",
     // Foto asli toko, disajikan frontend dari client/public/images/products
@@ -33,11 +35,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_grand_opening',
-    name: 'Karangan Bunga Papan Grand Opening Ucapan Selamat',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Grand Opening',
     slug: 'karangan-bunga-papan-grand-opening-ucapan-selamat',
     category: 'KARANGAN_PAPAN',
     occasions: ['GRAND_OPENING'],
-    price: 850000,
+    price: 600000,
     description:
       'Papan ucapan ukuran 2 x 1,25 meter dengan rangkaian krisan, mawar, dan bunga matahari segar. Tulisan ucapan dan nama pengirim bisa Anda tentukan sendiri. Ongkos kirim dikonfirmasi lewat WhatsApp.',
     imageUrls: ['/images/products/papan-bunga-congratulations-grand-opening-biru.jpg'],
@@ -48,11 +50,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   // ===== Karangan Bunga Papan (foto asli toko) =====
   {
     id: 'prd_papan_wedding_merah_tosca',
-    name: 'Papan Bunga Happy Wedding Merah Tosca',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Happy Wedding Merah Tosca',
     slug: 'papan-bunga-happy-wedding-merah-tosca',
     category: 'KARANGAN_PAPAN',
     occasions: ['PERNIKAHAN'],
-    price: 750000,
+    price: 600000,
     description:
       'Papan ucapan pernikahan berwarna cerah dengan dasar merah, biru, dan tosca, dihias motif burung merpati dan hati. Bagian atas dan bawah dirangkai krisan kuning, aster ungu, dan mawar mini warna-warni. Nama mempelai dan pengirim bisa Anda tentukan sendiri. Ongkos kirim dikonfirmasi lewat WhatsApp.',
     imageUrls: ['/images/products/papan-bunga-happy-wedding-merah-tosca.jpg'],
@@ -62,11 +64,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_wedding_bingkai_mawar',
-    name: 'Papan Bunga Wedding Bingkai Mawar Elegan',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Wedding Bingkai Mawar',
     slug: 'papan-bunga-wedding-bingkai-mawar-elegan',
     category: 'KARANGAN_PAPAN',
     occasions: ['PERNIKAHAN'],
-    price: 950000,
+    price: 600000,
     description:
       'Papan ucapan bergaya modern: panel putih bertuliskan "Happy Wedding" dengan huruf sambung, dibingkai daun hijau rimbun serta mawar pink, peach, dan bunga oranye di sudutnya. Berdiri di atas kaki penyangga putih. Pilihan elegan untuk resepsi di gedung atau hotel.',
     imageUrls: ['/images/products/papan-bunga-wedding-bingkai-mawar-elegan.jpg'],
@@ -76,11 +78,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_wedding_bentuk_hati',
-    name: 'Papan Bunga Happy Wedding Bentuk Hati',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Happy Wedding Bentuk Hati',
     slug: 'papan-bunga-happy-wedding-bentuk-hati',
     category: 'KARANGAN_PAPAN',
     occasions: ['PERNIKAHAN'],
-    price: 1000000,
+    price: 600000,
     description:
       'Papan pernikahan berbentuk hati dengan panel merah dan biru, dihias sepasang merpati dan ornamen hati. Pinggirannya penuh rangkaian krisan kuning, putih, dan merah. Tampil besar dan meriah untuk ucapan dari instansi maupun keluarga.',
     imageUrls: ['/images/products/papan-bunga-happy-wedding-bentuk-hati.jpg'],
@@ -90,11 +92,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_wedding_merah_kuning',
-    name: 'Papan Bunga Happy Wedding Merah Kuning',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Happy Wedding Merah Kuning',
     slug: 'papan-bunga-happy-wedding-merah-kuning',
     category: 'KARANGAN_PAPAN',
     occasions: ['PERNIKAHAN'],
-    price: 900000,
+    price: 600000,
     description:
       'Papan ucapan pernikahan dengan tiga mahkota bunga di bagian atas, panel merah bergambar hati, dan papan nama pengirim warna biru. Dirangkai krisan kuning, putih, dan mawar merah. Ceria dan mencolok di depan gedung resepsi.',
     imageUrls: ['/images/products/papan-bunga-happy-wedding-merah-kuning.jpg'],
@@ -104,11 +106,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_congrats_grand_opening',
-    name: 'Papan Bunga Congratulations Grand Opening Biru',
+    name: 'Karangan Papan Bunga Peresmian / Pernikahan – Congratulations Biru',
     slug: 'papan-bunga-congratulations-grand-opening-biru',
     category: 'KARANGAN_PAPAN',
     occasions: ['GRAND_OPENING', 'UMUM'],
-    price: 800000,
+    price: 600000,
     description:
       'Papan ucapan "Congratulations" bernuansa biru putih dengan ornamen ukiran di setiap sudut. Bagian atas dan bawah dirangkai krisan kuning, putih, dan merah. Cocok untuk peresmian toko, kantor, atau apotek; logo dan nama perusahaan pengirim bisa ditambahkan.',
     imageUrls: ['/images/products/papan-bunga-congratulations-grand-opening-biru.jpg'],
@@ -118,11 +120,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_duka_hitam_hijau',
-    name: 'Papan Bunga Turut Berduka Cita Hitam Hijau',
+    name: 'Karangan Papan Bunga Duka Cita – Hitam Hijau',
     slug: 'papan-bunga-turut-berduka-cita-hitam-hijau',
     category: 'KARANGAN_PAPAN',
     occasions: ['DUKA'],
-    price: 750000,
+    price: 600000,
     description:
       'Papan duka cita dengan panel hitam dan hijau berornamen ukiran putih, bertuliskan "Turut Berduka Cita". Dirangkai krisan kuning dan putih di bagian atas dan bawah. Nama almarhum dan pengirim bisa Anda tentukan sendiri. Kami antar dengan hormat ke rumah duka.',
     imageUrls: ['/images/products/papan-bunga-turut-berduka-cita-hitam-hijau.jpg'],
@@ -132,11 +134,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_papan_duka_krisan_pink',
-    name: 'Papan Bunga Duka Cita Krisan Pink Kuning',
+    name: 'Karangan Papan Bunga Duka Cita – Krisan Pink Kuning',
     slug: 'papan-bunga-duka-cita-krisan-pink-kuning',
     category: 'KARANGAN_PAPAN',
     occasions: ['DUKA'],
-    price: 950000,
+    price: 600000,
     description:
       'Papan duka cita ukuran besar dengan tiga mahkota bunga krisan pink, putih, dan kuning. Panel hitam bertuliskan "Turut Berduka Cita" dibingkai rangkaian bunga kuning dan hijau, dengan papan nama pengirim di bagian bawah. Pantas untuk ucapan belasungkawa dari perusahaan atau instansi.',
     imageUrls: ['/images/products/papan-bunga-duka-cita-krisan-pink-kuning.jpg'],
@@ -146,11 +148,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_standing_maroon_selamat',
-    name: 'Standing Flower Bunga Berdiri Bernuansa Maroon',
+    name: 'Standing Flower Peresmian / Pernikahan – Nuansa Maroon',
     slug: 'standing-flower-bunga-berdiri-bernuansa-maroon',
     category: 'STANDING_FLOWER',
     occasions: ['WISUDA', 'GRAND_OPENING', 'UMUM'],
-    price: 1150000,
+    price: 500000,
     description:
       "Standing flower dua tingkat dengan mawar merah, mawar pink, lili stargazer, krisan pink dan putih, serta taburan baby's breath. Dihias pita tile merah dan putih yang menjuntai, lengkap dengan kartu ucapan. Cocok untuk ucapan selamat atas prestasi, kelulusan, atau pencapaian istimewa.",
     // Foto asli toko, disajikan frontend dari client/public/images/products
@@ -161,11 +163,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_standing_selamat_sukses',
-    name: 'Standing Flower Selamat dan Sukses',
+    name: 'Standing Flower Peresmian / Pernikahan – Selamat & Sukses',
     slug: 'standing-flower-selamat-dan-sukses',
     category: 'STANDING_FLOWER',
     occasions: ['GRAND_OPENING', 'UMUM'],
-    price: 1350000,
+    price: 500000,
     description:
       'Rangkaian berdiri dua tingkat yang mewah: hydrangea biru muda di tengah, dikelilingi lili pink, mawar merah, pink, dan putih, krisan, serta daun hijau segar. Dibalut tile putih bertingkat dan kartu ucapan "Selamat & Sukses" yang bisa Anda tentukan sendiri. Pas untuk peresmian kantor, pelantikan jabatan, atau pembukaan usaha.',
     imageUrls: ['/images/products/standing-flower-selamat-dan-sukses.jpg'],
@@ -175,11 +177,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_standing_duka_putih',
-    name: 'Standing Flower Duka Putih Berlatar Marun',
+    name: 'Standing Flower Duka Cita – Lingkaran Putih',
     slug: 'standing-flower-duka-putih-berlatar-marun',
     category: 'STANDING_FLOWER',
     occasions: ['DUKA'],
-    price: 1100000,
+    price: 500000,
     description:
       "Karangan duka berbentuk lingkaran (wreath) dari lili putih, mawar putih, krisan putih, dan baby's breath, berdiri di atas kaki penyangga berbalut kain putih dengan juntaian tile. Dilengkapi kartu ucapan belasungkawa. Kami antar dengan hormat ke rumah duka atau tempat persemayaman.",
     imageUrls: ['/images/products/standing-flower-duka-putih-berlatar-marun.jpg'],
@@ -189,11 +191,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_standing_salib_mawar_putih',
-    name: 'Standing Flower Salib Mawar Putih Duka Cita',
+    name: 'Standing Flower Duka Cita – Salib Mawar Putih',
     slug: 'standing-flower-salib-mawar-putih-duka',
     category: 'STANDING_FLOWER',
     occasions: ['DUKA'],
-    price: 1250000,
+    price: 500000,
     description:
       "Rangkaian duka berbentuk salib dari mawar putih yang disusun rapat, dengan lili putih di bagian tengah dan tepian baby's breath. Berdiri di atas kaki penyangga putih. Simbol penghormatan yang tenang dan khidmat untuk ibadah penghiburan atau pemakaman.",
     imageUrls: ['/images/products/standing-flower-salib-mawar-putih-duka.jpg'],
@@ -204,11 +206,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   // ===== Koleksi foto asli toko: buket, bunga meja, dan kategori baru =====
   {
     id: 'prd_lily_pink_mewah',
-    name: "Buket Lily Pink Mewah",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Lily Pink Mewah',
     slug: 'buket-lily-pink-mewah',
     category: 'BUKET_LILI',
     occasions: ['ULANG_TAHUN', 'SIDANG', 'UMUM'],
-    price: 425000,
+    price: 50000,
     description:
       "Rangkaian lily stargazer pink yang sedang mekar dan kuncup lily yang segar, dibalut kertas pink pastel bertepi emas dan pita satin pink. Harum, anggun, dan tampil mewah untuk hadiah ulang tahun, sidang, atau ucapan terima kasih.",
     imageUrls: ['/images/products/buket-lily-pink-mewah.jpg'],
@@ -218,11 +220,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_matahari_satin_cokelat',
-    name: "Buket Bunga Matahari Satin Cokelat",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Matahari Satin Cokelat',
     slug: 'buket-bunga-matahari-satin-cokelat',
     category: 'BUKET_MATAHARI',
     occasions: ['WISUDA', 'SIDANG', 'UMUM'],
-    price: 275000,
+    price: 50000,
     description:
       "Sepuluh tangkai bunga matahari segar dengan daun hijau, dibungkus kertas cokelat tua bertepi emas dan diikat pita satin kuning. Ceria dan penuh semangat, cocok untuk wisuda, sidang, atau memberi dukungan.",
     imageUrls: ['/images/products/buket-bunga-matahari-satin-cokelat.jpg'],
@@ -232,11 +234,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_romantis_hati_pink_cokelat',
-    name: "Buket Romantis Hati Mawar Pink dan Cokelat",
+    name: 'Buket Bunga Romantis / Anniversary – Hati Mawar Pink & Cokelat',
     slug: 'buket-romantis-hati-mawar-pink-dan-cokelat',
     category: 'BUKET_ROMANTIS',
     occasions: ['ULANG_TAHUN', 'ANNIVERSARY', 'UMUM'],
-    price: 550000,
+    price: 50000,
     description:
       "Buket berbentuk hati dari mawar pink dan cokelat Ferrero Rocher, dikelilingi baby's breath putih, dengan hiasan kotak hati pink dan pita satin. Hadiah manis untuk pasangan di hari jadi, Valentine, atau ulang tahun.",
     imageUrls: ['/images/products/buket-romantis-hati-mawar-pink-dan-cokelat.jpg'],
@@ -246,11 +248,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_romantis_hati_mawar_merah',
-    name: "Buket Romantis Hati Mawar Merah",
+    name: 'Buket Bunga Romantis / Anniversary – Hati Mawar Merah',
     slug: 'buket-romantis-hati-mawar-merah',
     category: 'BUKET_ROMANTIS',
     occasions: ['PERNIKAHAN', 'ULANG_TAHUN', 'ANNIVERSARY', 'UMUM'],
-    price: 495000,
+    price: 50000,
     description:
       "Mawar merah disusun membentuk hati, dibingkai mawar putih, baby's breath biru, dan daun hijau. Dibalut kertas putih krem dan pita satin emas. Ungkapan cinta yang klasik untuk lamaran, anniversary, atau kejutan romantis.",
     imageUrls: ['/images/products/buket-romantis-hati-mawar-merah.jpg'],
@@ -260,11 +262,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_uang_rupiah_bunga_segar',
-    name: "Buket Uang Rupiah dan Bunga Segar",
+    name: 'Custom Buket Uang (Jasa Rangkai) – Kipas Rupiah & Bunga Segar',
     slug: 'buket-uang-rupiah-dan-bunga-segar',
     category: 'BUKET_UANG',
     occasions: ['PERNIKAHAN', 'WISUDA', 'ULANG_TAHUN'],
-    price: 350000,
+    price: 50000,
     description:
       "Lembaran uang dilipat rapi berbentuk kipas, dipadukan mawar putih, mawar merah, krisan, dan baby's breath, dibalut kertas pink lembut. Harga adalah jasa rangkai dan bunga; uang disiapkan oleh pemesan dan diantar ke toko paling lambat H-2.",
     imageUrls: ['/images/products/buket-uang-rupiah-dan-bunga-segar.jpg'],
@@ -274,11 +276,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_uang_mawar_rupiah_lipat',
-    name: "Buket Uang Mawar Rupiah Lipat",
+    name: 'Custom Buket Uang (Jasa Rangkai) – Mawar Rupiah Lipat',
     slug: 'buket-uang-mawar-rupiah-lipat',
     category: 'BUKET_UANG',
     occasions: ['PERNIKAHAN', 'ULANG_TAHUN'],
-    price: 450000,
+    price: 50000,
     description:
       "Uang kertas dilipat menjadi bunga mawar dan bintang, mengelilingi mawar merah segar dan baby's breath, dibungkus kertas krem bertepi emas dengan pita merah. Harga adalah jasa rangkai dan bunga; uang disiapkan oleh pemesan dan diantar ke toko paling lambat H-2.",
     imageUrls: ['/images/products/buket-uang-mawar-rupiah-lipat.jpg'],
@@ -288,11 +290,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_mawar_elegan_cokelat',
-    name: "Buket Ulang Tahun Mawar Elegan Nuansa Cokelat",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Nuansa Cokelat',
     slug: 'buket-ulang-tahun-mawar-elegan-nuansa-cokelat',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN'],
-    price: 325000,
+    price: 50000,
     description:
       "Perpaduan mawar merah, pink, dan krem dengan daun eucalyptus, solidago, dan bunga daisy mini, dibungkus kertas cokelat susu bertepi emas. Lengkap dengan kartu ucapan selamat ulang tahun bertuliskan nama penerima.",
     imageUrls: ['/images/products/buket-ulang-tahun-mawar-elegan-nuansa-cokelat.jpg'],
@@ -302,11 +304,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_mawar_blush_kartu',
-    name: "Buket Ulang Tahun Mawar Blush dan Kartu Ucapan",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Blush',
     slug: 'buket-ulang-tahun-mawar-blush-dan-kartu-ucapan',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN', 'UMUM'],
-    price: 295000,
+    price: 50000,
     description:
       "Mawar pink blush yang lembut dipadukan solidago kuning, baby's breath, dan daun hijau, dibungkus kertas krem dan pita pink. Termasuk kartu ucapan yang bisa Anda isi sendiri.",
     imageUrls: ['/images/products/buket-ulang-tahun-mawar-blush-dan-kartu-ucapan.jpg'],
@@ -316,11 +318,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_mawar_fuchsia_lily',
-    name: "Buket Ulang Tahun Mawar Fuchsia dan Lily",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Fuchsia & Lily',
     slug: 'buket-ulang-tahun-mawar-fuchsia-dan-lily',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN'],
-    price: 350000,
+    price: 50000,
     description:
       "Mawar fuchsia cerah, lily putih, dan baby's breath dalam balutan kertas pink bertingkat dengan pita satin magenta yang menjuntai. Dilengkapi kartu \"Happy Birthday\" untuk orang tersayang.",
     imageUrls: ['/images/products/buket-ulang-tahun-mawar-fuchsia-dan-lily.jpg'],
@@ -330,11 +332,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_pink_putih_lily',
-    name: "Buket Ulang Tahun Pink Putih dan Lily",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Pink Putih & Lily',
     slug: 'buket-ulang-tahun-pink-putih-dan-lily',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN'],
-    price: 375000,
+    price: 50000,
     description:
       "Mawar pink dan lily putih dengan taburan baby's breath, dibungkus kertas putih dan pink pastel berlapis serta pita satin pink. Lembut, feminin, dan cantik untuk ulang tahun ibu, sahabat, atau pasangan. Termasuk kartu ucapan.",
     imageUrls: ['/images/products/buket-ulang-tahun-pink-putih-dan-lily.jpg'],
@@ -344,11 +346,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_pink_krem_krisan',
-    name: "Buket Ulang Tahun Pink Krem dan Krisan",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Pink Krem & Krisan',
     slug: 'buket-ulang-tahun-pink-krem-dan-krisan',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN', 'UMUM'],
-    price: 340000,
+    price: 50000,
     description:
       "Mawar pink dan krem, krisan putih dan ungu muda, serta bunga wax flower, dibungkus kertas pink salem bertepi emas. Penuh dan bervolume, lengkap dengan kartu ucapan ulang tahun.",
     imageUrls: ['/images/products/buket-ulang-tahun-pink-krem-dan-krisan.jpg'],
@@ -358,11 +360,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_ultah_matahari_krisan_putih',
-    name: "Buket Ulang Tahun Matahari dan Krisan Putih",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Matahari & Krisan Putih',
     slug: 'buket-ulang-tahun-matahari-dan-krisan-putih',
     category: 'BUKET_ULTAH',
     occasions: ['ULANG_TAHUN', 'WISUDA', 'UMUM'],
-    price: 310000,
+    price: 50000,
     description:
       "Tiga bunga matahari di tengah, dikelilingi krisan putih, krisan pink, dan wax flower, dibalut kertas putih dan pita satin putih. Cerah dan segar, dengan kartu ucapan yang bisa Anda tentukan sendiri.",
     imageUrls: ['/images/products/buket-ulang-tahun-matahari-dan-krisan-putih.jpg'],
@@ -372,11 +374,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_wisuda_lily_pink_putih',
-    name: "Buket Wisuda Lily Pink Putih",
+    name: 'Buket Bunga Wisuda – Lily Pink Putih',
     slug: 'buket-wisuda-lily-pink-putih',
     category: 'BUKET_WISUDA',
     occasions: ['WISUDA', 'SIDANG'],
-    price: 365000,
+    price: 50000,
     description:
       "Lily putih, mawar pink, dan bunga daisy magenta dengan aksen daun hijau, dibungkus kertas pink pastel bertepi emas dan pita satin. Anggun untuk merayakan kelulusan atau sidang, lengkap dengan kartu ucapan selamat.",
     imageUrls: ['/images/products/buket-wisuda-lily-pink-putih.jpg'],
@@ -386,11 +388,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_wisuda_boneka_toga_mawar',
-    name: "Buket Wisuda Boneka Toga dan Mawar Merah",
+    name: 'Buket Bunga Wisuda – Boneka Toga',
     slug: 'buket-wisuda-boneka-toga-dan-mawar-merah',
     category: 'BUKET_WISUDA',
     occasions: ['WISUDA'],
-    price: 385000,
+    price: 50000,
     description:
       "Boneka beruang bertoga di tengah mawar merah, anyelir merah, dan baby's breath, dibalut kertas hitam bertepi emas dengan pita satin merah. Hadiah wisuda yang lucu sekaligus berkesan.",
     imageUrls: ['/images/products/buket-wisuda-boneka-toga-dan-mawar-merah.jpg'],
@@ -400,11 +402,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_meja_mawar_pink_lily_duka',
-    name: "Bunga Meja Mawar Pink dan Lily Duka Cita",
+    name: 'Bunga Meja Ucapan / Dekorasi – Mawar Pink & Lily',
     slug: 'bunga-meja-mawar-pink-dan-lily-duka-cita',
     category: 'BUNGA_MEJA',
     occasions: ['DUKA'],
-    price: 650000,
+    price: 250000,
     description:
       "Rangkaian bunga meja dalam vas putih berisi mawar pink, lily putih, dan baby's breath, dengan kartu ucapan belasungkawa. Pantas diletakkan di rumah duka, ruang persemayaman, atau dikirim ke keluarga yang ditinggalkan.",
     imageUrls: ['/images/products/bunga-meja-mawar-pink-dan-lily-duka-cita.jpg'],
@@ -414,11 +416,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_meja_putih_keranjang_duka',
-    name: "Bunga Meja Putih Keranjang Duka Cita",
+    name: 'Bunga Meja Ucapan / Dekorasi – Keranjang Putih',
     slug: 'bunga-meja-putih-keranjang-duka-cita',
     category: 'BUNGA_MEJA',
     occasions: ['DUKA'],
-    price: 550000,
+    price: 250000,
     description:
       "Mawar putih, lily putih, dan baby's breath dirangkai dalam keranjang rotan, dilengkapi kartu ucapan belasungkawa. Sederhana, tenang, dan penuh hormat sebagai tanda turut berduka cita.",
     imageUrls: ['/images/products/bunga-meja-putih-keranjang-duka-cita.jpg'],
@@ -428,11 +430,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_pink_kartu_terima_kasih',
-    name: "Buket Mawar Pink dengan Kartu Terima Kasih",
+    name: 'Buket Bunga Sidang – Mawar Pink Kartu Terima Kasih',
     slug: 'buket-mawar-pink-dengan-kartu-terima-kasih',
     category: 'BUKET_MAWAR',
     occasions: ['WISUDA', 'SIDANG', 'UMUM'],
-    price: 285000,
+    price: 50000,
     description:
       "Mawar pink dan fuchsia dengan bunga daisy putih, dibalut kertas hitam bertepi emas dan pita satin merah. Termasuk kartu ucapan terima kasih, cocok untuk guru, dosen pembimbing, atau sahabat.",
     imageUrls: ['/images/products/buket-mawar-pink-dengan-kartu-terima-kasih.jpg'],
@@ -442,11 +444,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_kupu_kupu',
-    name: "Buket Mawar Merah Aksen Kupu-kupu",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Merah Kupu-kupu',
     slug: 'buket-mawar-merah-aksen-kupu-kupu',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'UMUM'],
-    price: 275000,
+    price: 50000,
     description:
       "Mawar merah segar dengan baby's breath dan hiasan kupu-kupu, dibungkus kertas hitam bertepi emas dan pita merah marun. Elegan dan berani untuk hadiah ulang tahun atau kejutan spesial.",
     imageUrls: ['/images/products/buket-mawar-merah-aksen-kupu-kupu.jpg'],
@@ -456,11 +458,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_kartu_ucapan',
-    name: "Buket Mawar Merah dengan Kartu Ucapan",
+    name: 'Buket Bunga Romantis / Anniversary – Mawar Merah Kartu Ucapan',
     slug: 'buket-mawar-merah-dengan-kartu-ucapan',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'PERNIKAHAN', 'UMUM'],
-    price: 450000,
+    price: 50000,
     description:
       "Puluhan mawar merah dengan baby's breath dan daun hijau, dibalut kertas putih berlapis dan pita satin merah. Termasuk kartu ucapan berisi pesan dari Anda. Pilihan klasik untuk menyatakan perasaan.",
     imageUrls: ['/images/products/buket-mawar-merah-dengan-kartu-ucapan.jpg'],
@@ -470,11 +472,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_pink_bungkus_hitam',
-    name: "Buket Mawar Merah dan Pink Bungkus Hitam",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Merah Pink Bungkus Hitam',
     slug: 'buket-mawar-merah-dan-pink-bungkus-hitam',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'UMUM'],
-    price: 325000,
+    price: 50000,
     description:
       "Mawar merah dipadukan alstroemeria pink dan baby's breath, dibungkus kertas hitam bertepi emas dengan pita merah. Tampil meriah dan modern, lengkap dengan kartu ucapan.",
     imageUrls: ['/images/products/buket-mawar-merah-dan-pink-bungkus-hitam.jpg'],
@@ -484,11 +486,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_putih_bungkus_biru',
-    name: "Buket Mawar Merah Putih Bungkus Biru",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Merah Putih Bungkus Biru',
     slug: 'buket-mawar-merah-putih-bungkus-biru',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'PERNIKAHAN', 'UMUM'],
-    price: 650000,
+    price: 50000,
     description:
       "Mawar merah tersusun rapat di tengah, dikelilingi mawar putih dan baby's breath, dibungkus kertas biru royal dengan pita merah putih. Ukuran besar dan berkesan, termasuk kartu ucapan.",
     imageUrls: ['/images/products/buket-mawar-merah-putih-bungkus-biru.jpg'],
@@ -498,11 +500,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_wisuda_pita',
-    name: "Buket Mawar Merah Wisuda Jumbo",
+    name: 'Buket Bunga Wisuda – Mawar Merah Jumbo',
     slug: 'buket-mawar-merah-wisuda-jumbo',
     category: 'BUKET_MAWAR',
     occasions: ['WISUDA'],
-    price: 950000,
+    price: 50000,
     description:
       "Buket jumbo berisi sekitar seratus tangkai mawar merah dengan pinggiran baby's breath, dibalut kertas putih dan hitam berlapis serta pita satin merah. Termasuk kartu ucapan selamat wisuda. Paling mencuri perhatian di hari kelulusan.",
     imageUrls: ['/images/products/buket-mawar-merah-wisuda-jumbo.jpg'],
@@ -512,11 +514,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_putih_bungkus_biru_muda',
-    name: "Buket Mawar Putih Bungkus Biru Muda",
+    name: 'Buket Bunga Sidang – Mawar Putih Biru Muda',
     slug: 'buket-mawar-putih-bungkus-biru-muda',
     category: 'BUKET_MAWAR',
     occasions: ['SIDANG', 'WISUDA', 'UMUM'],
-    price: 425000,
+    price: 50000,
     description:
       "Sekitar tiga puluh mawar putih gading dengan aksen bunga limonium, dibungkus kertas biru muda dan pita krem. Bersih dan menenangkan, cocok untuk sidang, wisuda, atau ucapan terima kasih.",
     imageUrls: ['/images/products/buket-mawar-putih-bungkus-biru-muda.jpg'],
@@ -526,11 +528,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_bungkus_hitam',
-    name: "Buket Mawar Merah Bungkus Hitam",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Merah Bungkus Hitam',
     slug: 'buket-mawar-merah-bungkus-hitam',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'UMUM'],
-    price: 300000,
+    price: 50000,
     description:
       "Dua puluh tangkai mawar merah segar dengan daun hijau, dibalut kertas hitam doff dan pita satin merah. Sederhana namun dramatis, pas untuk hadiah ulang tahun atau kejutan romantis.",
     imageUrls: ['/images/products/buket-mawar-merah-bungkus-hitam.jpg'],
@@ -540,11 +542,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_putih_mini',
-    name: "Buket Mawar Merah Putih Mini",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Merah Putih Mini',
     slug: 'buket-mawar-merah-putih-mini',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN', 'SIDANG', 'UMUM'],
-    price: 250000,
+    price: 50000,
     description:
       "Mawar merah dengan sentuhan mawar putih di tengah, dikelilingi bunga daisy putih, dibungkus kertas hitam dan pita merah. Ukuran ringkas dan mudah dibawa, cocok untuk berbagai momen.",
     imageUrls: ['/images/products/buket-mawar-merah-putih-mini.jpg'],
@@ -554,11 +556,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_ulang_tahun_romantis',
-    name: "Buket Mawar Ulang Tahun Romantis",
+    name: 'Buket Bunga Ulang Tahun & Penyemangat – Mawar Pink Bungkus Putih',
     slug: 'buket-mawar-ulang-tahun-romantis',
     category: 'BUKET_MAWAR',
     occasions: ['ULANG_TAHUN'],
-    price: 325000,
+    price: 50000,
     description:
       "Mawar pink muda dan fuchsia dengan wax flower putih, dibungkus kertas putih dan pita satin pink. Lengkap dengan kartu ucapan ulang tahun yang bisa Anda isi pesan pribadi.",
     imageUrls: ['/images/products/buket-mawar-ulang-tahun-romantis.jpg'],
@@ -568,11 +570,11 @@ export const SEED_PRODUCTS: SeedProduct[] = [
   },
   {
     id: 'prd_mawar_merah_babys_breath_jumbo',
-    name: "Buket Mawar Merah Baby's Breath Jumbo",
+    name: "Buket Bunga Romantis / Anniversary – Mawar Merah Baby's Breath Jumbo",
     slug: 'buket-mawar-merah-babys-breath-jumbo',
     category: 'BUKET_MAWAR',
     occasions: ['PERNIKAHAN', 'ULANG_TAHUN', 'UMUM'],
-    price: 1100000,
+    price: 50000,
     description:
       "Buket jumbo berisi lebih dari seratus tangkai mawar merah, dibingkai baby's breath putih dan kertas hitam putih berlapis dengan pita merah. Hadiah paling istimewa untuk lamaran atau anniversary.",
     imageUrls: ['/images/products/buket-mawar-merah-babys-breath-jumbo.jpg'],

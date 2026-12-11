@@ -33,9 +33,8 @@ export function ProductImage({ src, alt, width = 640, sizes = '(min-width: 1024p
           className={cn('size-full object-cover transition-opacity duration-300', loaded ? 'opacity-100' : 'opacity-0', imgClassName)}
         />
       ) : (
-        <div className="flex size-full flex-col items-center justify-center gap-2 text-on-surface-variant">
+        <div className="flex size-full items-center justify-center text-on-surface-variant">
           <Flower2 className="size-8" aria-hidden="true" />
-          <span className="text-body-sm">Foto belum tersedia</span>
         </div>
       )}
     </div>

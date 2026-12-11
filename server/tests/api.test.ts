@@ -16,7 +16,7 @@ const FAKE_JPG = Buffer.from('<?php echo "bukan gambar"; ?>')
 const minDate = (type: 'PRODUK' | 'CUSTOM') => pickupDateBounds(type).min
 const validOrder = (extra: Record<string, unknown> = {}) => ({
   type: 'PRODUK',
-  items: [{ productId: 'prd_mawar_merah_wisuda', quantity: 1 }],
+  items: [{ productId: 'prd_uji_harga_pasti', quantity: 1 }],
   customerName: 'Nadia Putri',
   customerPhone: '0812-3456-7890',
   pickupDate: minDate('PRODUK'),
@@ -56,6 +56,8 @@ async function adminAgent() {
 
 // Produk khusus pengujian, terpisah dari katalog asli toko: ada yang tersembunyi, habis, dan harga tetap
 const TEST_PRODUCTS = [
+  // Harga 350.000 tetap untuk skenario pengujian (harga katalog asli bisa berubah)
+  { id: 'prd_uji_harga_pasti', name: 'Buket Mawar Merah Uji Harga Pasti', slug: 'buket-mawar-merah-uji-harga-pasti', category: 'BUKET_MAWAR', occasions: ['WISUDA'], price: 350000 },
   { id: 'prd_pastel_sidang', name: 'Buket Pastel Sidang Mungil', slug: 'buket-pastel-sidang-mungil', category: 'BUKET_MAWAR', occasions: ['SIDANG'], price: 175000 },
   { id: 'prd_mawar_oranye', name: 'Buket Mawar Oranye Sidang Ceria', slug: 'buket-mawar-oranye-sidang-ceria', category: 'BUKET_MAWAR', occasions: ['SIDANG'], price: 200000, isPublished: false },
   { id: 'prd_mawar_pink_ultah', name: 'Buket Mawar Pink Ulang Tahun', slug: 'buket-mawar-pink-ulang-tahun', category: 'BUKET_MAWAR', occasions: ['ULANG_TAHUN'], price: 225000 },
@@ -132,7 +134,13 @@ describe('katalog publik', () => {
     expect(res.status).toBe(400)
   })
   it('detail produk & 404', async () => {
-    expect((await request(app).get('/api/products/buket-mawar-merah-wisuda-elegan')).body.data.price).toBe(350000)
+    expect((await request(app).get('/api/products/buket-mawar-merah-uji-harga-pasti')).body.data.price).toBe(350000)
+    // Katalog asli memakai daftar harga tim data: nama & harga baru, foto tetap
+    expect((await request(app).get('/api/products/buket-mawar-merah-wisuda-elegan')).body.data).toMatchObject({
+      name: 'Buket Bunga Wisuda – Mawar Merah Elegan',
+      price: 50000,
+      imageUrls: ['/images/products/buket-mawar-merah-wisuda-elegan.jpg'],
+    })
     const hidden = await request(app).get('/api/products/buket-mawar-oranye-sidang-ceria')
     expect(hidden.status).toBe(404)
     expect(hidden.body.error.code).toBe('NOT_FOUND')
@@ -172,12 +180,20 @@ describe('pemesanan', () => {
 
   let code = ''
   it('berhasil: kode JENIS-YYMMDD-XXXX, harga dari database, WA dinormalkan', async () => {
-    const res = await request(app).post('/api/orders').send(validOrder({ items: [{ productId: 'prd_mawar_merah_wisuda', quantity: 2, unitPrice: 1000 }], totalPrice: 2000 }))
+    const res = await request(app).post('/api/orders').send(validOrder({ items: [{ productId: 'prd_uji_harga_pasti', quantity: 2, unitPrice: 1000 }], totalPrice: 2000 }))
     expect(res.status).toBe(201)
     code = res.body.data.code
     expect(code).toMatch(/^BKT-\d{6}-[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{4}$/)
     const order = await prisma.order.findUnique({ where: { code } })
     expect(order).toMatchObject({ unitPrice: 350000, totalPrice: 700000, customerPhone: '6281234567890', paymentStatus: 'MENUNGGU_PEMBAYARAN', orderStatus: 'MENUNGGU_KONFIRMASI' })
+  })
+  it('produk dari daftar harga tim data langsung Menunggu Pembayaran dengan harga yang tertera', async () => {
+    const res = await request(app).post('/api/orders').send(validOrder({ items: [{ productId: 'prd_mawar_merah_wisuda', quantity: 2 }] }))
+    expect(res.status).toBe(201)
+    const order = await prisma.order.findUniqueOrThrow({ where: { code: res.body.data.code }, include: { items: true } })
+    expect(order).toMatchObject({ paymentStatus: 'MENUNGGU_PEMBAYARAN', totalPrice: 100000 })
+    expect(order.paymentDeadline).not.toBeNull()
+    expect(order.items[0]).toMatchObject({ unitPrice: 50000 })
   })
   it('awalan kode mengikuti isi pesanan: papan, custom, campuran', async () => {
     const prefixOf = async (body: Record<string, unknown>) => {
@@ -485,11 +501,11 @@ describe('admin: produk', () => {
     expect(ok.body.data.imageUrls).toEqual(current.imageUrls)
   })
   it('produk dengan pesanan tidak bisa dihapus; tanpa pesanan bisa', async () => {
-    const withOrders = await agent.delete('/api/admin/products/prd_mawar_merah_wisuda')
+    const withOrders = await agent.delete('/api/admin/products/prd_uji_harga_pasti')
     expect(withOrders.status).toBe(403)
-    expect((await agent.patch('/api/admin/products/prd_mawar_merah_wisuda/publish').send({ isPublished: false })).status).toBe(200)
-    expect((await request(app).get('/api/products/buket-mawar-merah-wisuda-elegan')).status).toBe(404)
-    await agent.patch('/api/admin/products/prd_mawar_merah_wisuda/publish').send({ isPublished: true })
+    expect((await agent.patch('/api/admin/products/prd_uji_harga_pasti/publish').send({ isPublished: false })).status).toBe(200)
+    expect((await request(app).get('/api/products/buket-mawar-merah-uji-harga-pasti')).status).toBe(404)
+    await agent.patch('/api/admin/products/prd_uji_harga_pasti/publish').send({ isPublished: true })
     expect((await agent.delete(`/api/admin/products/${productId}`)).status).toBe(200)
     expect((await agent.get(`/api/admin/products/${productId}`)).status).toBe(404)
   })

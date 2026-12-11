@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { toast } from 'sonner'
-import { Banknote, Check, CheckCircle2, ChevronDown, Clock, FileCheck2, PackageSearch, Upload } from 'lucide-react'
+import { Banknote, Check, CheckCircle2, ChevronDown, Clock, Download, FileCheck2, PackageSearch, QrCode, Upload } from 'lucide-react'
 import { PROOF_UPLOAD_MINUTES } from '@shared/order-rules'
 import { AnimatedCheck, PetalFall, useCelebrateOnce } from '@/components/order/celebration'
 import { AwaitingPricePage } from '@/components/order/awaiting-price'
@@ -240,7 +240,7 @@ function ProofForm({ summary, onSent }: { summary: OrderSummary; onSent: () => v
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <span className="text-label-lg" id="proof-label">
-          Foto bukti transfer<span className="text-error" aria-hidden="true">*</span>
+          Foto bukti transfer / QRIS<span className="text-error" aria-hidden="true">*</span>
         </span>
         <Controller
           control={form.control}
@@ -294,6 +294,9 @@ function ProofForm({ summary, onSent }: { summary: OrderSummary; onSent: () => v
   )
 }
 
+/** Poster QRIS toko (GoPay Merchant), disajikan dari client/public */
+const QRIS_IMAGE = '/images/pembayaran/qris-syam-florist.png'
+
 function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: () => void }) {
   const { order, setting } = summary
   const remaining = Math.max(0, order.totalPrice - order.amountPaid)
@@ -307,7 +310,7 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
           <Banknote className="size-5 text-secondary" aria-hidden="true" />
           Instruksi Pembayaran
         </CardTitle>
-        <CardDescription>Transfer manual ke rekening berikut.</CardDescription>
+        <CardDescription>Transfer manual ke rekening berikut, atau bayar lewat QRIS.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="rounded-xl border border-outline-variant bg-surface-container-low/80 p-4">
@@ -317,6 +320,37 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
             <CopyButton text={setting.accountNo} label="Salin nomor rekening" toastText="Nomor rekening disalin" />
           </div>
           <p className="text-body-sm">a.n. {setting.accountName}</p>
+        </div>
+
+        <div className="flex items-center gap-3 text-body-sm text-on-surface-variant" aria-hidden="true">
+          <span className="h-px flex-1 bg-outline-variant" />
+          atau
+          <span className="h-px flex-1 bg-outline-variant" />
+        </div>
+
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-outline-variant bg-surface-container-low/80 p-4">
+          <p className="flex items-center gap-2 self-start text-label-lg text-primary">
+            <QrCode className="size-5 text-secondary" aria-hidden="true" />
+            Bayar lewat QRIS
+          </p>
+          <img
+            src={QRIS_IMAGE}
+            alt="Kode QRIS Syam Florist untuk pembayaran lewat GoPay, m-banking, atau e-wallet lain"
+            width={1024}
+            height={1536}
+            loading="lazy"
+            decoding="async"
+            className="w-full max-w-[280px] rounded-xl"
+          />
+          <p className="text-center text-body-sm text-on-surface-variant">
+            Scan dengan GoPay, OVO, DANA, ShopeePay, atau m-banking. Ketik nominal sesuai DP, lalu simpan tangkapan layar bukti pembayarannya.
+          </p>
+          <Button asChild variant="outline" size="sm">
+            <a href={QRIS_IMAGE} download="QRIS-Syam-Florist.png">
+              <Download aria-hidden="true" />
+              Unduh QRIS
+            </a>
+          </Button>
         </div>
 
         {adminNotes.length > 0 && (

@@ -114,7 +114,8 @@ async function main() {
       productId: mawar.id,
       productNameSnapshot: mawar.name,
       quantity: 1,
-      unitPrice: mawar.price,
+      // Harga saat pesanan dibuat (sebelum daftar harga dari tim data)
+      unitPrice: 350000,
       totalPrice: 350000,
       amountPaid: 175000,
       customerName: 'Nadia Putri',
@@ -157,7 +158,7 @@ async function main() {
       productId: papan.id,
       productNameSnapshot: papan.name,
       quantity: 1,
-      unitPrice: papan.price,
+      unitPrice: 850000,
       totalPrice: 850000,
       customerName: 'Rizky Pratama',
       customerPhone: '6285712345678',
