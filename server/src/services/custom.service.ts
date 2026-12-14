@@ -1,7 +1,7 @@
 // Pesanan custom (docs/SPEK-CUSTOM.md): pilihan bunga/warna/tarif dan pembuatan item custom.
 // Perkiraan harga selalu dihitung ulang di sini dengan rumus yang sama dengan frontend (shared/custom-estimate.ts).
 import type { Prisma } from '@prisma/client'
-import { estimateForItem, findRate } from '@shared/custom-estimate'
+import { bouquetSize, estimateForItem, findRate, totalStems } from '@shared/custom-estimate'
 import { hasWrapping, needsFlowerStep, type CustomOptions } from '@shared/types'
 import type { z } from 'zod'
 import { cached } from '../lib/cache'
@@ -22,7 +22,8 @@ export function getCustomOptions(): Promise<CustomOptions> {
           name: true,
           meaning: true,
           illustrationKey: true,
-          surcharge: true,
+          pricePerStem: true,
+          colorIds: true,
         },
       }),
       prisma.color.findMany({
@@ -58,23 +59,27 @@ export async function buildCustomItem(input: CustomItemInput, field = 'customIte
     })
   }
 
-  // Bunga hanya dipilih untuk buket bunga; pita & wrapping hanya untuk buket bunga dan buket uang
-  const flowerIds = needsFlowerStep(input.kind) ? input.flowerIds : []
-  const colorIds = needsFlowerStep(input.kind) ? input.colorIds : []
+  // Bunga & warna hanya dipilih untuk buket bunga; pita & wrapping hanya untuk buket bunga dan buket uang
+  const bouquet = needsFlowerStep(input.kind)
+  const stems = bouquet ? input.stems : []
+  const flowerIds = [...new Set(stems.map((l) => l.flowerId))]
+  const colorIds = [...new Set(stems.map((l) => l.colorId))]
+  // Buket bunga: ukuran ditentukan dari total tangkai, bukan pilihan pelanggan
+  const size = bouquet ? bouquetSize(totalStems(stems)) : input.size!
   const wrapped = hasWrapping(input.kind)
   const ribbonColorId = wrapped ? input.ribbonColorId : undefined
   const isMoney = input.kind === 'BUKET_UANG'
 
   const [rates, flowers, colors, ribbon] = await Promise.all([
     prisma.customRate.findMany({
-      where: { kind: input.kind, size: input.size },
+      where: { kind: input.kind, size },
     }),
     prisma.flower.findMany({ where: { id: { in: flowerIds } } }),
     prisma.color.findMany({ where: { id: { in: colorIds } } }),
     ribbonColorId ? prisma.color.findUnique({ where: { id: ribbonColorId } }) : null,
   ])
 
-  const rate = findRate(rates, input.kind, input.size)
+  const rate = findRate(rates, input.kind, size)
   if (!rate) {
     throw new AppError('PRODUCT_UNAVAILABLE', 'Ukuran ini sedang tidak tersedia. Silakan pilih ukuran lain.', { [`${field}.size`]: 'Ukuran tidak tersedia.' })
   }
@@ -87,14 +92,19 @@ export async function buildCustomItem(input: CustomItemInput, field = 'customIte
       names.length > 0
         ? `Maaf, ${names.join(', ')} sedang tidak tersedia. Silakan pilih bunga lain.`
         : 'Ada bunga yang sudah tidak tersedia. Silakan pilih ulang bunganya.',
-      { [`${field}.flowerIds`]: 'Pilih ulang bunganya.' },
+      { [`${field}.stems`]: 'Pilih ulang bunganya.' },
     )
   }
 
-  const unavailableColors = colorIds.filter((id) => !colors.some((c) => c.id === id && c.isActive))
-  if (unavailableColors.length > 0) {
-    throw new AppError('PRODUCT_UNAVAILABLE', 'Ada warna yang sudah tidak tersedia. Silakan pilih ulang warnanya.', {
-      [`${field}.colorIds`]: 'Pilih ulang warnanya.',
+  // Warna harus aktif dan memang tersedia untuk bunga itu
+  const wrongColor = stems.find((l) => {
+    const flower = flowers.find((f) => f.id === l.flowerId)
+    return !colors.some((c) => c.id === l.colorId && c.isActive) || !flower?.colorIds.includes(l.colorId)
+  })
+  if (wrongColor) {
+    const name = flowers.find((f) => f.id === wrongColor.flowerId)?.name ?? 'bunga'
+    throw new AppError('PRODUCT_UNAVAILABLE', `Warna yang dipilih untuk ${name} tidak tersedia. Silakan pilih ulang warnanya.`, {
+      [`${field}.stems`]: 'Pilih ulang warnanya.',
     })
   }
 
@@ -121,13 +131,13 @@ export async function buildCustomItem(input: CustomItemInput, field = 'customIte
   const estimate = estimateForItem(
     rate,
     input.kind,
-    flowers.map((f) => f.surcharge),
+    stems.map((l) => ({ pricePerStem: flowers.find((f) => f.id === l.flowerId)!.pricePerStem, quantity: l.quantity })),
     money,
   )
 
   const data: Omit<Prisma.CustomItemCreateWithoutOrderInput, 'createdAt'> = {
     kind: input.kind,
-    size: input.size,
+    size,
     occasion: input.occasion ?? null,
     otherFlowers: input.otherFlowers ?? null,
     wrapping: wrapped ? (input.wrapping ?? null) : null,
@@ -138,12 +148,15 @@ export async function buildCustomItem(input: CustomItemInput, field = 'customIte
     estimateMin: estimate.min,
     estimateMax: estimate.max,
     flowers: {
-      create: flowerIds.map((flowerId) => ({
-        flower: { connect: { id: flowerId } },
+      create: stems.map((l) => ({
+        quantity: l.quantity,
+        flower: { connect: { id: l.flowerId } },
+        color: { connect: { id: l.colorId } },
       })),
     },
+    // Warna rangkaian (untuk ringkasan & admin): warna dengan tangkai terbanyak menjadi warna utama
     colors: {
-      create: colorIds.map((colorId, i) => ({
+      create: rankColors(stems).map((colorId, i) => ({
         rank: i + 1,
         color: { connect: { id: colorId } },
       })),
@@ -151,4 +164,11 @@ export async function buildCustomItem(input: CustomItemInput, field = 'customIte
     photos: { create: input.photoUrls.map((url) => ({ url })) },
   }
   return { data, estimate }
+}
+
+/** Urutan warna buket dari jumlah tangkai terbanyak; sama banyak → urutan pilihan pelanggan */
+function rankColors(stems: { colorId: string; quantity: number }[]) {
+  const totals = new Map<string, number>()
+  for (const l of stems) totals.set(l.colorId, (totals.get(l.colorId) ?? 0) + l.quantity)
+  return [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id)
 }

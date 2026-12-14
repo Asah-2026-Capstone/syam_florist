@@ -1,70 +1,25 @@
 // Data awal pilihan pesanan custom (docs/SPEK-CUSTOM.md).
-// Tarif dan tambahan harga masih SEMENTARA, menunggu angka dari pemilik toko.
+// Bunga & harga per tangkai dari data toko (product catalog tim data). Buket bunga dihitung per tangkai
+// (shared/custom-estimate.ts); basePrice buket = pembungkus Rp 10.000 per lembar.
 // Seed hanya membuat data yang belum ada, sehingga perubahan admin di database tidak tertimpa.
 import type { CustomKind, CustomSize, PrismaClient } from '@prisma/client'
 
 export const SEED_FLOWERS = [
-  {
-    id: 'flw_mawar',
-    name: 'Mawar',
-    meaning: 'Cinta & apresiasi',
-    illustrationKey: 'mawar',
-    surcharge: 0,
-  },
-  {
-    id: 'flw_lili',
-    name: 'Lili',
-    meaning: 'Ketulusan',
-    illustrationKey: 'lili',
-    surcharge: 25_000,
-  },
-  {
-    id: 'flw_tulip',
-    name: 'Tulip',
-    meaning: 'Kebahagiaan',
-    illustrationKey: 'tulip',
-    surcharge: 50_000,
-  },
-  {
-    id: 'flw_matahari',
-    name: 'Matahari',
-    meaning: 'Semangat',
-    illustrationKey: 'matahari',
-    surcharge: 0,
-  },
-  {
-    id: 'flw_krisan',
-    name: 'Krisan',
-    meaning: 'Doa & harapan',
-    illustrationKey: 'krisan',
-    surcharge: 0,
-  },
-  {
-    id: 'flw_anggrek',
-    name: 'Anggrek',
-    meaning: 'Keanggunan',
-    illustrationKey: 'anggrek',
-    surcharge: 75_000,
-  },
-  {
-    id: 'flw_babybreath',
-    name: "Baby's breath",
-    meaning: 'Pemanis buket',
-    illustrationKey: 'babybreath',
-    surcharge: 0,
-  },
-  {
-    id: 'flw_hortensia',
-    name: 'Hortensia',
-    meaning: 'Rasa syukur',
-    illustrationKey: 'hortensia',
-    surcharge: 50_000,
-  },
+  { id: 'flw_mawar', name: 'Mawar', meaning: 'Cinta & apresiasi', illustrationKey: 'mawar', pricePerStem: 20_000, colorIds: ['clr_merah', 'clr_putih', 'clr_merah_muda', 'clr_magenta'] },
+  { id: 'flw_lili', name: 'Lily', meaning: 'Ketulusan', illustrationKey: 'lili', pricePerStem: 150_000, colorIds: ['clr_putih', 'clr_merah_muda', 'clr_ungu'] },
+  { id: 'flw_matahari', name: 'Matahari', meaning: 'Semangat', illustrationKey: 'matahari', pricePerStem: 30_000, colorIds: ['clr_kuning'] },
+  { id: 'flw_tulip', name: 'Tulip', meaning: 'Kebahagiaan', illustrationKey: 'tulip', pricePerStem: 15_000, colorIds: ['clr_merah', 'clr_merah_muda', 'clr_putih', 'clr_kuning'] },
+  { id: 'flw_aster', name: 'Aster', meaning: 'Kesetiaan', illustrationKey: 'krisan', pricePerStem: 7_500, colorIds: ['clr_putih', 'clr_merah_muda', 'clr_ungu', 'clr_biru', 'clr_kuning'] },
+  { id: 'flw_pikok', name: 'Pikok', meaning: 'Pemanis buket', illustrationKey: 'babybreath', pricePerStem: 7_500, colorIds: ['clr_putih', 'clr_ungu'] },
+  { id: 'flw_calimero', name: 'Calimero', meaning: 'Keceriaan', illustrationKey: 'krisan', pricePerStem: 7_500, colorIds: ['clr_kuning', 'clr_ungu'] },
+  { id: 'flw_ruskus', name: 'Daun Ruskus', meaning: 'Daun pelengkap', illustrationKey: 'daun', pricePerStem: 7_500, colorIds: ['clr_hijau'] },
+  { id: 'flw_sridago', name: 'Daun Sridago', meaning: 'Daun pelengkap', illustrationKey: 'daun', pricePerStem: 7_500, colorIds: ['clr_hijau'] },
 ]
 
 export const SEED_COLORS = [
   { id: 'clr_merah', name: 'Merah', hex: '#B3263A' },
   { id: 'clr_merah_muda', name: 'Merah muda', hex: '#E58FA4' },
+  { id: 'clr_magenta', name: 'Magenta', hex: '#B0306A' },
   { id: 'clr_peach', name: 'Peach', hex: '#F2B38F' },
   { id: 'clr_putih', name: 'Putih', hex: '#FFFDF8' },
   { id: 'clr_kuning', name: 'Kuning', hex: '#F2C744' },
@@ -86,55 +41,55 @@ export const SEED_RATES: {
   basePrice: number
   hint: string
 }[] = [
-  { kind: 'BUKET', size: 'KECIL', basePrice: 200_000, hint: STEMS.KECIL },
-  { kind: 'BUKET', size: 'SEDANG', basePrice: 325_000, hint: STEMS.SEDANG },
-  { kind: 'BUKET', size: 'BESAR', basePrice: 550_000, hint: STEMS.BESAR },
+  { kind: 'BUKET', size: 'KECIL', basePrice: 10_000, hint: STEMS.KECIL },
+  { kind: 'BUKET', size: 'SEDANG', basePrice: 20_000, hint: STEMS.SEDANG },
+  { kind: 'BUKET', size: 'BESAR', basePrice: 30_000, hint: STEMS.BESAR },
   // Buket uang: tarif jasa rangkai saja. Uang yang disediakan toko ditambahkan terpisah (shared/custom-estimate.ts).
   {
     kind: 'BUKET_UANG',
     size: 'KECIL',
-    basePrice: 100_000,
+    basePrice: 50_000,
     hint: '±10–20 lembar',
   },
   {
     kind: 'BUKET_UANG',
     size: 'SEDANG',
-    basePrice: 150_000,
+    basePrice: 75_000,
     hint: '±25–50 lembar',
   },
   {
     kind: 'BUKET_UANG',
     size: 'BESAR',
-    basePrice: 250_000,
+    basePrice: 125_000,
     hint: '±60–100 lembar',
   },
-  { kind: 'BUNGA_MEJA', size: 'KECIL', basePrice: 350_000, hint: STEMS.KECIL },
+  { kind: 'BUNGA_MEJA', size: 'KECIL', basePrice: 250_000, hint: STEMS.KECIL },
   {
     kind: 'BUNGA_MEJA',
     size: 'SEDANG',
-    basePrice: 500_000,
+    basePrice: 350_000,
     hint: STEMS.SEDANG,
   },
-  { kind: 'BUNGA_MEJA', size: 'BESAR', basePrice: 750_000, hint: STEMS.BESAR },
-  { kind: 'PAPAN', size: 'KECIL', basePrice: 650_000, hint: '±80 × 120 cm' },
-  { kind: 'PAPAN', size: 'SEDANG', basePrice: 850_000, hint: '±120 × 180 cm' },
-  { kind: 'PAPAN', size: 'BESAR', basePrice: 1_100_000, hint: '±150 × 220 cm' },
+  { kind: 'BUNGA_MEJA', size: 'BESAR', basePrice: 500_000, hint: STEMS.BESAR },
+  { kind: 'PAPAN', size: 'KECIL', basePrice: 600_000, hint: '±80 × 120 cm' },
+  { kind: 'PAPAN', size: 'SEDANG', basePrice: 1_000_000, hint: '±120 × 180 cm' },
+  { kind: 'PAPAN', size: 'BESAR', basePrice: 1_500_000, hint: '±150 × 220 cm' },
   {
     kind: 'STANDING',
     size: 'KECIL',
-    basePrice: 900_000,
+    basePrice: 500_000,
     hint: 'Tinggi ±120 cm',
   },
   {
     kind: 'STANDING',
     size: 'SEDANG',
-    basePrice: 1_150_000,
+    basePrice: 650_000,
     hint: 'Tinggi ±150 cm',
   },
   {
     kind: 'STANDING',
     size: 'BESAR',
-    basePrice: 1_500_000,
+    basePrice: 850_000,
     hint: 'Tinggi ±180 cm',
   },
 ]

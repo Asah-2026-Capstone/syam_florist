@@ -3,7 +3,7 @@
 // data contoh lama dihapus lalu dibuat ulang dengan pembangkit acak ber-seed, sehingga hasilnya selalu sama
 // untuk hari yang sama. Tidak dijalankan di production maupun pengujian.
 import type { PaymentStatus, OrderStatus, OrderSource, PaymentMethod, PrismaClient, Prisma } from '@prisma/client'
-import { estimateCustom } from '@shared/custom-estimate'
+import { estimateForItem } from '@shared/custom-estimate'
 import { addDays, todayWib } from '@shared/dates'
 import { SEED_PRODUCTS } from './seed-data'
 
@@ -110,15 +110,17 @@ export async function seedDemoOrders(prisma: PrismaClient) {
 
   // Pesanan custom yang menunggu harga final (muncul di "Perlu tindakan" dashboard)
   const [rates, flowers, colors] = await Promise.all([prisma.customRate.findMany(), prisma.flower.findMany(), prisma.color.findMany()])
+  const DEMO_STEMS = 4
   const customs: { kind: Prisma.CustomItemCreateWithoutOrderInput['kind']; size: Prisma.CustomItemCreateWithoutOrderInput['size']; flowers: string[]; colors: string[]; back: number }[] = [
-    { kind: 'BUKET', size: 'SEDANG', flowers: ['flw_tulip', 'flw_anggrek', 'flw_babybreath'], colors: ['clr_merah_muda', 'clr_ungu'], back: 1 },
-    { kind: 'PAPAN', size: 'BESAR', flowers: ['flw_krisan'], colors: ['clr_kuning', 'clr_putih'], back: 0 },
+    // Buket bunga: warna per bunga (urutan sama dengan flowers)
+    { kind: 'BUKET', size: 'SEDANG', flowers: ['flw_tulip', 'flw_mawar', 'flw_pikok'], colors: ['clr_merah_muda', 'clr_merah_muda', 'clr_ungu'], back: 1 },
+    { kind: 'PAPAN', size: 'BESAR', flowers: [], colors: [], back: 0 },
   ]
   for (const c of customs) {
     const rate = rates.find((r) => r.kind === c.kind && r.size === c.size)
     if (!rate) continue
     const chosen = flowers.filter((f) => c.flowers.includes(f.id))
-    const estimate = estimateCustom(rate, chosen.map((f) => f.surcharge))
+    const estimate = estimateForItem(rate, c.kind, chosen.map((f) => ({ pricePerStem: f.pricePerStem, quantity: DEMO_STEMS })))
     const day = addDays(today, -c.back)
     await prisma.order.create({
       data: {
@@ -145,8 +147,16 @@ export async function seedDemoOrders(prisma: PrismaClient) {
             wrapping: c.kind === 'BUKET' ? 'KERTAS_KREM' : null,
             estimateMin: estimate.min,
             estimateMax: estimate.max,
-            flowers: { create: chosen.map((f) => ({ flower: { connect: { id: f.id } } })) },
-            colors: { create: c.colors.filter((id) => colors.some((x) => x.id === id)).map((id, i) => ({ rank: i + 1, color: { connect: { id } } })) },
+            flowers: {
+              create: chosen.map((f) => ({
+                quantity: DEMO_STEMS,
+                flower: { connect: { id: f.id } },
+                color: { connect: { id: c.colors[c.flowers.indexOf(f.id)] } },
+              })),
+            },
+            colors: {
+              create: [...new Set(c.colors)].filter((id) => colors.some((x) => x.id === id)).map((id, i) => ({ rank: i + 1, color: { connect: { id } } })),
+            },
           },
         },
       },

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCustomOptions, useShopSetting } from '@/hooks/queries'
 import { cart, detailErrors, draftEstimate, isStep1Done, isStep2Done, pruneDraft, useCustomDraft, useOrderCart, type DetailErrors } from '@/lib/custom-draft'
-import { formatPriceRangeShort } from '@/lib/custom-estimate'
+import { formatPriceRangeShort, totalStems } from '@/lib/custom-estimate'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL } from '@/lib/labels'
 import { useStaticSeo } from '@/lib/seo'
 import { MAX_CUSTOM_ITEMS, needsFlowerStep } from '@/lib/types'
@@ -100,10 +100,9 @@ export default function PesanCustom() {
     const e: StepProps['errors'] = {}
     if (step === 1) {
       if (!draft.kind || draft.kind === 'DEKORASI') e.kind = 'Pilih jenis rangkaian.'
-      if (!draft.size) e.size = 'Pilih ukuran rangkaian.'
+      if (!draft.size && draft.kind !== 'BUKET') e.size = 'Pilih ukuran rangkaian.'
     } else {
-      if (draft.flowerIds.length === 0) e.flowers = 'Pilih minimal satu bunga.'
-      if (draft.colorIds.length === 0) e.colors = 'Pilih minimal satu warna.'
+      if (draft.stems.length === 0) e.flowers = 'Pilih minimal satu bunga.'
     }
     setErrors(e)
     if (Object.keys(e).length > 0) return focusFirstInvalid()
@@ -139,7 +138,7 @@ export default function PesanCustom() {
   const barCaption =
     step === 1
       ? [chosenKind && CUSTOM_KIND_LABEL[chosenKind], draft.size && CUSTOM_SIZE_LABEL[draft.size]].filter(Boolean).join(' · ') || 'Pilih jenis dan ukuran'
-      : `${draft.flowerIds.length} bunga · ${draft.colorIds.length} warna`
+      : `${draft.stems.length} bunga · ${totalStems(draft.stems)} tangkai`
   const barValue = estimate ? formatPriceRangeShort(estimate) : '-'
 
   let body: React.ReactNode

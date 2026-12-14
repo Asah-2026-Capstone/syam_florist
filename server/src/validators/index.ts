@@ -5,6 +5,7 @@ import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from
 import { formatDate } from '@shared/format'
 import { ORDER_CODE_PATTERN } from '@shared/order-code'
 import { MAX_ORDER_ITEMS } from '@shared/order-rules'
+import { MAX_STEMS_PER_FLOWER } from '@shared/custom-estimate'
 import { isValidWhatsapp } from '@shared/phone'
 import {
   CANCEL_REASONS,
@@ -12,7 +13,6 @@ import {
   CUSTOM_KINDS,
   CUSTOM_SIZES,
   FULFILLMENT_METHODS,
-  MAX_CUSTOM_COLORS,
   MAX_CUSTOM_ITEMS,
   WRAPPINGS,
   MAX_MONEY_SHEETS,
@@ -55,21 +55,31 @@ export const customItemSchema = z
     kind: z.enum(CUSTOM_KINDS, {
       errorMap: () => ({ message: 'Pilih jenis rangkaian.' }),
     }),
-    size: z.enum(CUSTOM_SIZES, {
-      errorMap: () => ({ message: 'Pilih ukuran rangkaian.' }),
-    }),
+    // Buket bunga tidak memilih ukuran: ukurannya ditentukan server dari total tangkai (dicek di superRefine)
+    size: z
+      .enum(CUSTOM_SIZES, {
+        errorMap: () => ({ message: 'Pilih ukuran rangkaian.' }),
+      })
+      .optional(),
     occasion: z.enum(OCCASIONS).optional(),
-    // Wajib untuk buket bunga saja; jenis lain melewati langkah pilih bunga (dicek di superRefine)
-    flowerIds: z
-      .array(optionId)
-      .max(20, 'Terlalu banyak bunga dipilih.')
-      .refine((ids) => new Set(ids).size === ids.length, 'Bunga yang sama cukup dipilih sekali.')
-      .default([]),
-    // Urutan = prioritas; warna pertama menjadi warna utama
-    colorIds: z
-      .array(optionId)
-      .max(MAX_CUSTOM_COLORS, `Maksimal ${MAX_CUSTOM_COLORS} warna.`)
-      .refine((ids) => new Set(ids).size === ids.length, 'Warna yang sama cukup dipilih sekali.')
+    // Khusus buket bunga: setiap baris = satu bunga, satu warna, dan jumlah tangkainya
+    stems: z
+      .array(
+        z.object({
+          flowerId: optionId,
+          colorId: optionId,
+          quantity: z.coerce
+            .number()
+            .int('Jumlah tangkai harus bilangan bulat.')
+            .min(1, 'Minimal 1 tangkai.')
+            .max(MAX_STEMS_PER_FLOWER, `Maksimal ${MAX_STEMS_PER_FLOWER} tangkai per bunga.`),
+        }),
+      )
+      .max(30, 'Terlalu banyak bunga dipilih.')
+      .refine(
+        (lines) => new Set(lines.map((l) => `${l.flowerId}:${l.colorId}`)).size === lines.length,
+        'Bunga dengan warna yang sama cukup dipilih sekali.',
+      )
       .default([]),
     otherFlowers: optionalText(100, 'Bunga lain maksimal 100 karakter.'),
     wrapping: z.enum(WRAPPINGS).optional(),
@@ -93,8 +103,9 @@ export const customItemSchema = z
   .superRefine((d, ctx) => {
     const need = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message })
     if (needsFlowerStep(d.kind)) {
-      if (d.flowerIds.length === 0) need('flowerIds', 'Pilih minimal satu bunga.')
-      if (d.colorIds.length === 0) need('colorIds', 'Pilih minimal satu warna.')
+      if (d.stems.length === 0) need('stems', 'Pilih minimal satu bunga.')
+    } else if (!d.size) {
+      need('size', 'Pilih ukuran rangkaian.')
     }
     if (d.kind === 'BUKET_UANG') {
       if (d.moneyDenomination === undefined) need('moneyDenomination', 'Pilih pecahan uang.')

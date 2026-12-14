@@ -92,10 +92,12 @@ export function CustomItemsCard({ order, onPreview }: { order: AdminOrderDetail;
             <dl className="grid gap-4 sm:grid-cols-2">
               <Detail label="Bunga">
                 <span className="flex flex-wrap gap-1.5">
-                  {c.flowers.map((f) => (
-                    <span key={f.id} className="inline-flex items-center gap-1 rounded-full bg-surface-container-lowest py-0.5 pl-1 pr-2.5 text-label-md">
-                      <FlowerArt kind={toFlowerKind(f.illustrationKey)} className="size-5" withStem={false} />
+                  {c.flowers.map((f, i) => (
+                    <span key={`${f.id}-${f.color?.id ?? i}`} className="inline-flex items-center gap-1 rounded-full bg-surface-container-lowest py-0.5 pl-1 pr-2.5 text-label-md">
+                      <FlowerArt kind={toFlowerKind(f.illustrationKey)} color={f.color?.hex} className="size-5" withStem={false} />
                       {f.name}
+                      {f.color && <span className="text-on-surface-variant">{f.color.name.toLowerCase()}</span>}
+                      {c.kind === 'BUKET' && <span className="tabular-nums text-on-surface-variant">×{f.quantity}</span>}
                     </span>
                   ))}
                   {c.otherFlowers && <span className="rounded-full border border-dashed border-outline px-2.5 py-0.5 text-label-md">+ {c.otherFlowers}</span>}

@@ -25,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useCreateOrder, useCustomOptions, useProducts, useShopSetting } from '@/hooks/queries'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { cart, draftEstimate, draftToCustomItem, useOrderCart, type CustomItemPayload } from '@/lib/custom-draft'
-import { formatPriceRangeCompact, formatPriceRangeShort, type PriceRange } from '@/lib/custom-estimate'
+import { formatPriceRangeCompact, formatPriceRangeShort, hasFixedPrice, type PriceRange } from '@/lib/custom-estimate'
 import { TIME_SLOTS, pickupDateBounds } from '@/lib/dates'
 import { applyServerErrors } from '@/lib/form-errors'
 import { formatDate, formatRupiah } from '@/lib/format'
@@ -158,6 +158,8 @@ function Summary({
   const dpPercent = useShopSetting().data?.dpPercent ?? 50
   const isCustom = customLines.length > 0
   const empty = !isCustom && lines.length === 0
+  // Total yang langsung dibayar: katalog, atau katalog + buket berharga pasti; null = menunggu harga dari admin
+  const payTotal = !isCustom ? catalogTotal : allFixedPrice(customLines) && estimate ? estimate.min : null
   return (
     <Card className="lg:sticky lg:top-28">
       <CardHeader>
@@ -203,7 +205,7 @@ function Summary({
         </dl>
 
         <dl className="flex flex-col gap-2 border-t border-outline-variant pt-4">
-          {isCustom ? (
+          {payTotal === null ? (
             <>
               <div className="flex flex-wrap justify-between gap-x-4">
                 <dt className="text-body-md">Perkiraan total</dt>
@@ -220,12 +222,12 @@ function Summary({
               <div className="flex justify-between">
                 <dt className="text-body-md">Total</dt>
                 <dd>
-                  <Price value={catalogTotal} className="text-headline-sm text-primary" />
+                  <Price value={payTotal} className="text-headline-sm text-primary" />
                 </dd>
               </div>
               <div className="flex justify-between text-body-sm text-on-surface-variant">
                 <dt>DP {dpPercent}% yang perlu ditransfer</dt>
-                <dd className="font-bold tabular-nums text-secondary">{formatRupiah(dpAmount(catalogTotal, dpPercent))}</dd>
+                <dd className="font-bold tabular-nums text-secondary">{formatRupiah(dpAmount(payTotal, dpPercent))}</dd>
               </div>
             </>
           )}
@@ -242,6 +244,11 @@ function Summary({
   )
 }
 
+/** Semua rangkaian custom berharga pasti (buket bunga tanpa "bunga lain"): langsung bayar seperti produk katalog */
+function allFixedPrice(customLines: CustomLine[]) {
+  return customLines.length > 0 && customLines.every((c) => c.payload && hasFixedPrice(c.payload))
+}
+
 function toCustomLines(drafts: ReturnType<typeof useOrderCart>['customItems'], options: CustomOptions | undefined): CustomLine[] {
   if (!options) return []
   return drafts.flatMap((d, index) => {
@@ -250,7 +257,7 @@ function toCustomLines(drafts: ReturnType<typeof useOrderCart>['customItems'], o
     return [
       {
         index,
-        title: `${CUSTOM_KIND_LABEL[view.kind]} ${CUSTOM_SIZE_LABEL[view.size].toLowerCase()}`,
+        title: view.kind === 'BUKET' ? `${CUSTOM_KIND_LABEL[view.kind]} · ${view.sizeHint}` : `${CUSTOM_KIND_LABEL[view.kind]} ${CUSTOM_SIZE_LABEL[view.size].toLowerCase()}`,
         view,
         estimate: draftEstimate(d, options),
         payload: draftToCustomItem(d),
@@ -332,6 +339,7 @@ export default function Pesan() {
           max: catalogTotal + customLines.reduce((s, c) => s + c.estimate!.max, 0),
         }
       : null
+  const fixedPrice = isCustom && allFixedPrice(customLines)
   const canAddRow = itemRows.fields.length < MAX_ORDER_ITEMS
   const bounds = pickupDateBounds(isCustom ? 'CUSTOM' : 'PRODUK')
   const hasCatalog = lines.length > 0
@@ -408,7 +416,7 @@ export default function Pesan() {
         eyebrow="Form Pemesanan"
         title="Pesan bunga Anda"
         description={
-          isCustom
+          isCustom && !fixedPrice
             ? 'Isi data pemesan dan jadwal. Belum perlu bayar: admin akan mengirim harga final lewat WhatsApp.'
             : 'Isi data di bawah ini. Setelah pesanan terkirim, Anda akan mendapat kode pesanan dan instruksi transfer DP.'
         }
@@ -575,7 +583,9 @@ export default function Pesan() {
             {isCustom && (
               <p className="flex gap-2 rounded-xl bg-secondary-fixed/50 px-4 py-3 text-body-sm text-on-secondary-container">
                 <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                Pesanan berisi rangkaian custom: minimal H+2. Kirim pesanan tanpa bayar dulu; admin mengirim harga final lewat WhatsApp, lalu DP dibayar dalam 15 menit.
+                {fixedPrice
+                  ? 'Pesanan berisi rangkaian custom: minimal H+2. Harga buket sudah pasti, jadi DP langsung dibayar dalam 15 menit setelah pesanan dikirim.'
+                  : 'Pesanan berisi rangkaian custom: minimal H+2. Kirim pesanan tanpa bayar dulu; admin mengirim harga final lewat WhatsApp, lalu DP dibayar dalam 15 menit.'}
               </p>
             )}
           </Section>
@@ -715,9 +725,11 @@ export default function Pesan() {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur md:hidden">
         <div className="container-page flex items-center gap-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <div className="min-w-0 flex-1">
-            <p className="text-body-sm text-on-surface-variant">{isCustom ? 'Perkiraan total' : 'Total'}</p>
-            {isCustom ? (
+            <p className="text-body-sm text-on-surface-variant">{isCustom && !fixedPrice ? 'Perkiraan total' : 'Total'}</p>
+            {isCustom && !fixedPrice ? (
               <p className="truncate text-title-md tabular-nums text-primary">{estimate ? formatPriceRangeShort(estimate) : '-'}</p>
+            ) : isCustom ? (
+              estimate ? <Price value={estimate.min} className="text-title-md text-primary" /> : <p className="text-title-md text-primary">-</p>
             ) : (
               <Price value={catalogTotal} className="text-title-md text-primary" />
             )}

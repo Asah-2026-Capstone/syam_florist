@@ -22,19 +22,29 @@ const SIZE_COUNT: Record<CustomSize, number> = { KECIL: 5, SEDANG: 8, BESAR: 10 
 export function BouquetPreview({
   kinds,
   colors,
+  heads: pairs,
   kind = 'BUKET',
   size = 'SEDANG',
 }: {
   kinds: FlowerKind[]
   /** Hex berurutan, warna utama lebih dulu */
   colors: string[]
+  /** Buket bunga: bunga + warnanya sendiri; jumlah tangkai menentukan porsi di pratinjau (menggantikan kinds & colors) */
+  heads?: { kind: FlowerKind; color: string; quantity: number }[]
   kind?: CustomKind
   size?: CustomSize
 }) {
   const main = kinds.filter((k) => k !== 'babybreath')
-  const heads = main.length > 0 ? main : kinds
-  const filler = kinds.includes('babybreath') && main.length > 0
+  const heads = pairs ? pairs.map((p) => p.kind) : main.length > 0 ? main : kinds
+  const filler = !pairs && kinds.includes('babybreath') && main.length > 0
   const slots = DOME.slice(0, SIZE_COUNT[size])
+  // Porsi tiap pasangan bunga-warna sebanding jumlah tangkainya, minimal satu kepala bunga
+  const weighted = pairs?.flatMap((p) => Array.from({ length: Math.max(1, Math.min(p.quantity, 10)) }, () => p)) ?? []
+  const pairAt = (i: number) => {
+    const list = pairs ?? []
+    if (i < list.length) return list[i]
+    return weighted[Math.floor(((i - list.length) * weighted.length) / Math.max(1, slots.length - list.length)) % weighted.length]
+  }
 
   return (
     <svg viewBox="0 0 300 340" role="img" aria-label="Pratinjau ilustrasi rangkaian bunga" className="w-full">
@@ -72,8 +82,9 @@ export function BouquetPreview({
                   <FlowerHead key={`bb-${i}-${kinds.join()}`} kind="babybreath" x={x + (i % 2 ? 24 : -24)} y={y - 8} size={34} delay={i * 30} />
                 ))}
               {slots.map(([x, y, s, r], i) => {
-                const flower = heads[i % heads.length]
-                const color = colors.length ? colors[(i + Math.floor(i / heads.length)) % colors.length] : undefined
+                const pair = pairs ? pairAt(i) : undefined
+                const flower = pair ? pair.kind : heads[i % heads.length]
+                const color = pair ? pair.color : colors.length ? colors[(i + Math.floor(i / heads.length)) % colors.length] : undefined
                 return <FlowerHead key={`${i}-${flower}-${color ?? 'base'}`} kind={flower} color={color} x={x} y={y} size={s} rotate={r} delay={i * 45} />
               })}
             </g>

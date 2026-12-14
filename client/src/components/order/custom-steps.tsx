@@ -1,20 +1,19 @@
 // Tiga langkah wizard pesanan custom (docs/SPEK-CUSTOM.md, desain "Pesan custom").
 // Semua pilihan langsung tersimpan di draf sessionStorage.
 import * as React from 'react'
-import { Check, Loader2, Plus, X } from 'lucide-react'
+import { Check, Loader2, Minus, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { WhatsappIcon, whatsappLink } from '@/components/shared/misc'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useUploadReferences } from '@/hooks/queries'
 import { errorMessage } from '@/lib/api/errors'
-import { draftOtherFlowers, type CustomDraft, type DetailErrors } from '@/lib/custom-draft'
-import { formatPriceRangeCompact, startingPrice, type PriceRange } from '@/lib/custom-estimate'
+import { draftOtherFlowers, withStems, type CustomDraft, type DetailErrors, type StemLine } from '@/lib/custom-draft'
+import { MAX_STEMS_PER_FLOWER, WRAP_SHEET_PRICE, bouquetBreakdown, formatPriceRangeCompact, hasFixedPrice, startingPrice, totalStems, type PriceRange } from '@/lib/custom-estimate'
 import { formatRupiah } from '@/lib/format'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL, MONEY_SOURCE_LABEL, WRAPPING_LABEL } from '@/lib/labels'
 import {
   CUSTOM_SIZES,
-  MAX_CUSTOM_COLORS,
   MAX_MONEY_SHEETS,
   MIN_MONEY_SHEETS,
   MONEY_DENOMINATIONS,
@@ -122,8 +121,9 @@ export function StepKind({ draft, update, options, errors, whatsapp }: StepProps
       <header>
         <h1 className="font-display text-headline-lg text-primary md:text-display-md">Rangkai sesuai keinginan</h1>
         <p className="mt-2 text-body-md text-on-surface-variant">
-          Mulai dari jenis dan ukuran.{' '}
-          {kind && !needsFlowerStep(kind) ? 'Detail rangkaian diisi di langkah berikutnya.' : 'Bunga dan warna dipilih di langkah berikutnya.'}
+          {kind && !needsFlowerStep(kind)
+            ? 'Mulai dari jenis dan ukuran. Detail rangkaian diisi di langkah berikutnya.'
+            : 'Mulai dari jenis rangkaian. Bunga, warna, dan jumlah tangkai dipilih di langkah berikutnya.'}
         </p>
       </header>
 
@@ -140,7 +140,7 @@ export function StepKind({ draft, update, options, errors, whatsapp }: StepProps
                 aria-checked={active}
                 id={i === 0 ? 'custom-kind' : undefined}
                 aria-invalid={i === 0 && !!errors.kind ? true : undefined}
-                onClick={() => update({ kind: k.value })}
+                onClick={() => update((d) => ({ kind: k.value, ...(k.value === 'BUKET' ? withStems({ kind: 'BUKET' }, d.stems) : {}) }))}
                 className={cn(
                   'flex items-start gap-3 rounded-2xl border bg-surface-container-lowest p-4 text-left transition-[border-color,box-shadow] duration-200',
                   active ? 'border-primary shadow-[inset_0_0_0_1px_theme(colors.primary.DEFAULT)]' : 'border-outline-variant hover:border-primary/50',
@@ -174,6 +174,8 @@ export function StepKind({ draft, update, options, errors, whatsapp }: StepProps
         )}
       </section>
 
+      {/* Buket bunga tidak memilih ukuran: ukurannya mengikuti jumlah tangkai di langkah 2 */}
+      {kind !== 'BUKET' && (
       <section aria-labelledby="size-title">
         <SectionTitle id="size-title">Ukuran</SectionTitle>
         {kind && !options.rates.some((r) => r.kind === kind) && (
@@ -217,6 +219,7 @@ export function StepKind({ draft, update, options, errors, whatsapp }: StepProps
         </div>
         <ErrorText>{errors.size}</ErrorText>
       </section>
+      )}
 
       <section aria-labelledby="occasion-title">
         <SectionTitle id="occasion-title" note="opsional">
@@ -247,30 +250,37 @@ export function StepKind({ draft, update, options, errors, whatsapp }: StepProps
 // ===== Langkah 2: bunga & warna =====
 
 export function StepFlowers({ draft, update, options, errors, estimate, removedNotice }: StepProps & { estimate: PriceRange | null; removedNotice: boolean }) {
-  const [colorLimit, setColorLimit] = React.useState(false)
-  const chosenColors = draft.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id))
-  const chosenFlowers = options.flowers.filter((f) => draft.flowerIds.includes(f.id))
-  const flowerNames = [...chosenFlowers.map((f) => f.name), ...(draft.otherFlowers.trim() ? [draft.otherFlowers.trim()] : [])]
+  const lines = draft.stems.flatMap((l) => {
+    const flower = options.flowers.find((f) => f.id === l.flowerId)
+    const color = options.colors.find((c) => c.id === l.colorId)
+    return flower && color ? [{ ...l, flower, color }] : []
+  })
+  const flowerNames = [
+    ...lines.map((l) => `${l.flower.name} ${l.color.name.toLowerCase()} ×${l.quantity}`),
+    ...(draft.otherFlowers.trim() ? [draft.otherFlowers.trim()] : []),
+  ]
+  const breakdown = bouquetBreakdown(lines.map((l) => ({ pricePerStem: l.flower.pricePerStem, quantity: l.quantity })))
+  const colorsOf = (flowerId: string) => {
+    const flower = options.flowers.find((f) => f.id === flowerId)
+    return flower ? flower.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id)) : []
+  }
+  const setStems = (fn: (stems: StemLine[]) => StemLine[]) => update((d) => withStems(d, fn(d.stems)))
 
-  const toggleFlower = (id: string) =>
-    update((d) => ({
-      flowerIds: d.flowerIds.includes(id) ? d.flowerIds.filter((f) => f !== id) : [...d.flowerIds, id],
-    }))
-
-  const toggleColor = (id: string) => {
-    if (draft.colorIds.includes(id)) {
-      setColorLimit(false)
-      update((d) => ({ colorIds: d.colorIds.filter((c) => c !== id) }))
-      return
-    }
-    if (draft.colorIds.length >= MAX_CUSTOM_COLORS) {
-      setColorLimit(true)
-      toast.error(`Maksimal ${MAX_CUSTOM_COLORS} warna`, {
-        description: 'Batalkan salah satu warna untuk memilih warna lain.',
-      })
-      return
-    }
-    update((d) => ({ colorIds: [...d.colorIds, id] }))
+  // Ketuk bunga: tambahkan dengan warna pertama yang tersedia, atau hapus semua barisnya
+  const toggleFlower = (flowerId: string) =>
+    setStems((stems) => {
+      if (stems.some((l) => l.flowerId === flowerId)) return stems.filter((l) => l.flowerId !== flowerId)
+      const color = colorsOf(flowerId)[0]
+      return color ? [...stems, { flowerId, colorId: color.id, quantity: 1 }] : stems
+    })
+  const setLine = (index: number, patch: Partial<StemLine>) => setStems((stems) => stems.map((l, i) => (i === index ? { ...l, ...patch } : l)))
+  const removeLine = (index: number) => setStems((stems) => stems.filter((_, i) => i !== index))
+  const setQty = (index: number, qty: number) => setLine(index, { quantity: Math.min(MAX_STEMS_PER_FLOWER, Math.max(1, Math.round(qty) || 1)) })
+  // Satu bunga boleh beberapa warna: tambah baris dengan warna yang belum dipakai
+  const unusedColor = (flowerId: string) => colorsOf(flowerId).find((c) => !draft.stems.some((l) => l.flowerId === flowerId && l.colorId === c.id))
+  const addColorLine = (flowerId: string) => {
+    const color = unusedColor(flowerId)
+    if (color) setStems((stems) => [...stems, { flowerId, colorId: color.id, quantity: 1 }])
   }
 
   return (
@@ -279,18 +289,16 @@ export function StepFlowers({ draft, update, options, errors, estimate, removedN
       <figure className="flex flex-col gap-2 lg:sticky lg:top-24 lg:order-last lg:col-span-5">
         <div className="overflow-hidden rounded-arch border border-gold/40 bg-surface-container px-6 pt-6">
           <BouquetPreview
-            kinds={chosenFlowers.map((f) => toFlowerKind(f.illustrationKey))}
-            colors={chosenColors.map((c) => c.hex)}
+            kinds={[]}
+            colors={[]}
+            heads={lines.map((l) => ({ kind: toFlowerKind(l.flower.illustrationKey), color: l.color.hex, quantity: l.quantity }))}
             kind={draft.kind === 'DEKORASI' ? undefined : draft.kind}
             size={draft.size}
           />
         </div>
         <figcaption className="flex flex-col gap-1">
           <span className="font-display text-headline-sm italic text-primary">Pratinjau rangkaian</span>
-          <span className="text-body-md text-on-surface">
-            {flowerNames.length > 0 ? flowerNames.join(', ') : 'Belum ada bunga dipilih'}
-            {chosenColors.length > 0 && ` · ${chosenColors.map((c) => c.name.toLowerCase()).join(', ')}`}
-          </span>
+          <span className="text-body-md text-on-surface">{flowerNames.length > 0 ? flowerNames.join(', ') : 'Belum ada bunga dipilih'}</span>
           <span className="text-body-sm text-on-surface-variant">
             Ilustrasi hanya gambaran. Florist kami akan menyesuaikan dengan bunga segar yang tersedia.
           </span>
@@ -309,9 +317,9 @@ export function StepFlowers({ draft, update, options, errors, estimate, removedN
           <SectionTitle id="flower-title" hint="Boleh lebih dari satu. Ketuk lagi untuk membatalkan.">
             Pilih bunganya
           </SectionTitle>
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
             {options.flowers.map((f, i) => {
-              const active = draft.flowerIds.includes(f.id)
+              const active = draft.stems.some((l) => l.flowerId === f.id)
               return (
                 <button
                   key={f.id}
@@ -325,9 +333,18 @@ export function StepFlowers({ draft, update, options, errors, estimate, removedN
                     active ? 'border-primary shadow-[inset_0_0_0_1px_theme(colors.primary.DEFAULT)]' : 'border-outline-variant hover:border-primary/50',
                   )}
                 >
-                  <FlowerArt kind={toFlowerKind(f.illustrationKey)} className="size-10 sm:size-12" />
+                  <FlowerArt kind={toFlowerKind(f.illustrationKey)} color={colorsOf(f.id)[0]?.hex} className="size-10 sm:size-12" />
                   <span className="text-label-md text-on-surface sm:text-label-lg">{f.name}</span>
                   <span className="text-[11px] leading-[14px] text-on-surface-variant sm:text-label-md sm:font-normal">{f.meaning}</span>
+                  <span className="text-[11px] font-semibold leading-[14px] tabular-nums text-primary sm:text-label-md">
+                    {formatRupiah(f.pricePerStem)}
+                    <span className="font-normal text-on-surface-variant">/tangkai</span>
+                  </span>
+                  <span className="mt-1 flex gap-0.5" aria-hidden="true">
+                    {colorsOf(f.id).map((c) => (
+                      <span key={c.id} className="size-2.5 rounded-full border border-on-surface/15" style={{ backgroundColor: c.hex }} />
+                    ))}
+                  </span>
                   {active && (
                     <span
                       className="absolute right-1.5 top-1.5 flex size-5 animate-bloom items-center justify-center rounded-full bg-primary text-on-primary"
@@ -341,6 +358,123 @@ export function StepFlowers({ draft, update, options, errors, estimate, removedN
             })}
           </div>
           <ErrorText>{errors.flowers}</ErrorText>
+
+          {lines.length > 0 && (
+            <div className="mt-4 flex flex-col gap-2" role="group" aria-labelledby="stem-title">
+              <p id="stem-title" className="text-label-lg text-on-surface">
+                Warna & jumlah tangkai
+              </p>
+              <ul className="flex flex-col divide-y divide-outline-variant rounded-xl border border-outline-variant bg-surface-container-lowest">
+                {lines.map((l, index) => {
+                  const nextColor = unusedColor(l.flowerId)
+                  const lastOfFlower = !lines.slice(index + 1).some((x) => x.flowerId === l.flowerId)
+                  return (
+                    <li key={`${l.flowerId}-${l.colorId}`} className="flex flex-col gap-2 px-3 py-3">
+                      <div className="flex items-center gap-3">
+                        <FlowerArt kind={toFlowerKind(l.flower.illustrationKey)} color={l.color.hex} className="size-9 shrink-0" withStem={false} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-label-lg text-on-surface">
+                            {l.flower.name} {l.color.name.toLowerCase()}
+                          </span>
+                          <span className="block text-body-sm tabular-nums text-on-surface-variant">
+                            {formatRupiah(l.flower.pricePerStem)} × {l.quantity} ={' '}
+                            <span className="font-semibold text-primary">{formatRupiah(l.flower.pricePerStem * l.quantity)}</span>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeLine(index)}
+                          aria-label={`Hapus ${l.flower.name} ${l.color.name.toLowerCase()}`}
+                          className="flex size-8 shrink-0 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container hover:text-error"
+                        >
+                          <X className="size-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pl-12">
+                        <span className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`Warna ${l.flower.name}`}>
+                          {colorsOf(l.flowerId).map((c) => {
+                            const selected = c.id === l.colorId
+                            // Warna yang sudah dipakai baris lain bunga yang sama tidak bisa dipilih lagi
+                            const taken = !selected && draft.stems.some((x) => x.flowerId === l.flowerId && x.colorId === c.id)
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                aria-label={c.name}
+                                title={c.name}
+                                disabled={taken}
+                                onClick={() => setLine(index, { colorId: c.id })}
+                                className={cn(
+                                  'size-7 rounded-full border transition-[box-shadow] disabled:cursor-not-allowed disabled:opacity-30',
+                                  selected ? 'border-primary shadow-[0_0_0_2px_theme(colors.surface.container.lowest),0_0_0_4px_theme(colors.primary.DEFAULT)]' : 'border-on-surface/15',
+                                )}
+                                style={{ backgroundColor: c.hex }}
+                              />
+                            )
+                          })}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setQty(index, l.quantity - 1)}
+                            disabled={l.quantity <= 1}
+                            aria-label={`Kurangi tangkai ${l.flower.name} ${l.color.name.toLowerCase()}`}
+                            className="flex size-8 items-center justify-center rounded-full border border-outline-variant text-primary transition-colors hover:border-primary disabled:opacity-40"
+                          >
+                            <Minus className="size-4" aria-hidden="true" />
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={MAX_STEMS_PER_FLOWER}
+                            value={l.quantity}
+                            onChange={(e) => setQty(index, Number(e.target.value))}
+                            aria-label={`Jumlah tangkai ${l.flower.name} ${l.color.name.toLowerCase()}`}
+                            className="h-8 w-12 rounded-lg border border-outline-variant bg-transparent text-center text-label-lg tabular-nums [appearance:textfield] focus:border-primary focus:outline-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setQty(index, l.quantity + 1)}
+                            disabled={l.quantity >= MAX_STEMS_PER_FLOWER}
+                            aria-label={`Tambah tangkai ${l.flower.name} ${l.color.name.toLowerCase()}`}
+                            className="flex size-8 items-center justify-center rounded-full border border-outline-variant text-primary transition-colors hover:border-primary disabled:opacity-40"
+                          >
+                            <Plus className="size-4" aria-hidden="true" />
+                          </button>
+                        </span>
+                      </div>
+                      {lastOfFlower && nextColor && (
+                        <button
+                          type="button"
+                          onClick={() => addColorLine(l.flowerId)}
+                          className="ml-12 inline-flex w-fit items-center gap-1 text-label-md text-primary underline underline-offset-2 hover:text-secondary"
+                        >
+                          <Plus className="size-3.5" aria-hidden="true" />
+                          {l.flower.name} warna lain
+                        </button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+              <dl className="flex flex-col gap-1 rounded-xl bg-surface-container px-3 py-2 text-body-sm tabular-nums">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-on-surface-variant">Bunga ({breakdown.stems} tangkai)</dt>
+                  <dd>{formatRupiah(breakdown.flowers)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-on-surface-variant">
+                    Pembungkus {breakdown.sheets === 0 ? '(plastik biasa)' : `(${breakdown.sheets} lembar × ${formatRupiah(WRAP_SHEET_PRICE)})`}
+                  </dt>
+                  <dd>{breakdown.wrap === 0 ? 'Gratis' : formatRupiah(breakdown.wrap)}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
           <label className="mt-4 flex flex-col gap-1.5">
             <span className="text-label-lg text-on-surface">
               Bunga lain <span className="font-normal text-on-surface-variant">(opsional)</span>
@@ -352,49 +486,10 @@ export function StepFlowers({ draft, update, options, errors, estimate, removedN
               onChange={(e) => update({ otherFlowers: e.target.value })}
               placeholder="Contoh: eucalyptus, gerbera"
             />
+            {draft.otherFlowers.trim() && (
+              <span className="text-body-sm text-on-surface-variant">Harga bunga lain dikonfirmasi admin dulu sebelum Anda membayar.</span>
+            )}
           </label>
-        </section>
-
-        <section aria-labelledby="color-title">
-          <SectionTitle id="color-title" hint={`Pilih sampai ${MAX_CUSTOM_COLORS} warna. Warna pertama menjadi warna utama.`}>
-            Warna yang diinginkan
-          </SectionTitle>
-          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="color-title">
-            {options.colors.map((c, i) => {
-              const rank = draft.colorIds.indexOf(c.id)
-              const active = rank >= 0
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={active ? `${c.name}, ${rank === 0 ? 'warna utama' : `pilihan ke-${rank + 1}`}` : c.name}
-                  id={i === 0 ? 'custom-colors' : undefined}
-                  aria-invalid={i === 0 && !!errors.colors ? true : undefined}
-                  onClick={() => toggleColor(c.id)}
-                  className={cn(
-                    'flex min-h-11 items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-3 text-label-lg transition-[background-color,border-color,box-shadow] duration-200',
-                    active
-                      ? 'border-primary bg-surface-container shadow-[inset_0_0_0_1px_theme(colors.primary.DEFAULT)]'
-                      : 'border-outline-variant bg-surface-container-lowest hover:border-primary/50',
-                  )}
-                >
-                  <span className="size-8 rounded-full border border-on-surface/15" style={{ backgroundColor: c.hex }} aria-hidden="true" />
-                  <span className="text-on-surface">{c.name}</span>
-                  {rank === 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-label-md text-on-primary">Utama</span>}
-                  {rank > 0 && (
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-label-md text-on-primary" aria-hidden="true">
-                      {rank + 1}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-          <p className="mt-2 text-body-sm" aria-live="polite">
-            {colorLimit && <span className="text-error">Maksimal {MAX_CUSTOM_COLORS} warna. Batalkan salah satu warna untuk memilih warna lain.</span>}
-          </p>
-          <ErrorText>{errors.colors}</ErrorText>
         </section>
 
         <EstimateCard estimate={estimate} className="lg:hidden" />
@@ -498,7 +593,7 @@ const CARD_PLACEHOLDER: Record<CustomKind, string> = {
 }
 
 const NOTE_PLACEHOLDER: Record<CustomKind, string> = {
-  BUKET: 'Contoh: tulip lebih banyak dari anggrek. Tambah pita krem.',
+  BUKET: 'Contoh: mawar lebih banyak dari aster. Tambah pita krem.',
   BUKET_UANG: 'Contoh: uang dilipat bentuk kipas, ditambah bunga mawar putih.',
   BUNGA_MEJA: 'Contoh: pakai vas kaca bening, dominan bunga putih.',
   PAPAN: 'Contoh: dominan merah-emas, nama perusahaan dibuat lebih besar.',
@@ -527,10 +622,17 @@ export function StepDetails({
   const wrapped = hasWrapping(kind)
   const isMoney = kind === 'BUKET_UANG'
   const flowers = [
-    ...(withFlowerStep ? options.flowers.filter((f) => draft.flowerIds.includes(f.id)).map((f) => f.name) : []),
+    ...(withFlowerStep
+      ? draft.stems.flatMap((l) => {
+          const flower = options.flowers.find((f) => f.id === l.flowerId)
+          const color = options.colors.find((c) => c.id === l.colorId)
+          return flower ? [`${flower.name}${color ? ` ${color.name.toLowerCase()}` : ''} ×${l.quantity}`] : []
+        })
+      : []),
     ...(draftOtherFlowers(draft) ? [draftOtherFlowers(draft)!] : []),
   ]
-  const colors = draft.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id)).map((c, i) => (i === 0 ? `${c.name} (utama)` : c.name))
+  // Buket bunga tanpa "bunga lain": harga pasti, langsung bayar DP setelah pesanan dikirim
+  const fixed = hasFixedPrice({ kind, otherFlowers: draftOtherFlowers(draft) })
   const ribbon = options.colors.find((c) => c.id === draft.ribbonColorId)
   const occasion = OCCASION_CHOICES.find((o) => o.value === draft.occasion)?.label
   // Isian jenis lain yang tersisa di draf (misalnya setelah pindah dari buket uang) tidak ikut ditampilkan
@@ -789,7 +891,7 @@ export function StepDetails({
           <dl>
             {draft.size && (
               <SummaryRow label="Jenis">
-                {CUSTOM_KIND_LABEL[kind]} · {CUSTOM_SIZE_LABEL[draft.size]}
+                {CUSTOM_KIND_LABEL[kind]} · {withFlowerStep ? `${totalStems(draft.stems)} tangkai` : CUSTOM_SIZE_LABEL[draft.size]}
               </SummaryRow>
             )}
             {occasion && <SummaryRow label="Acara">{occasion}</SummaryRow>}
@@ -797,12 +899,11 @@ export function StepDetails({
             {isMoney && draft.moneySource && <SummaryRow label="Asal uang">{MONEY_SOURCE_LABEL[draft.moneySource]}</SummaryRow>}
             {(withFlowerStep || flowers.length > 0) && <SummaryRow label="Bunga">{flowers.join(', ')}</SummaryRow>}
             {isMoney && draft.moneyWithFlowers && flowers.length === 0 && <SummaryRow label="Bunga">Bunga segar, dipilihkan florist</SummaryRow>}
-            {withFlowerStep && colors.length > 0 && <SummaryRow label="Warna">{colors.join(', ')}</SummaryRow>}
             {wrapped && draft.wrapping && <SummaryRow label="Wrapping">{WRAPPING_LABEL[draft.wrapping]}</SummaryRow>}
             {wrapped && ribbon && <SummaryRow label="Warna pita">{ribbon.name}</SummaryRow>}
             {draft.photoUrls.length > 0 && <SummaryRow label="Foto referensi">{draft.photoUrls.length} foto</SummaryRow>}
             <div className="mt-2 flex justify-between gap-4 border-t border-outline-variant pt-3">
-              <dt className="shrink-0 text-body-sm text-on-surface-variant">Perkiraan harga</dt>
+              <dt className="shrink-0 text-body-sm text-on-surface-variant">{fixed ? 'Harga' : 'Perkiraan harga'}</dt>
               <dd className="text-right text-body-sm font-bold tabular-nums text-primary">{estimate ? formatPriceRangeCompact(estimate) : '-'}</dd>
             </div>
           </dl>
@@ -818,11 +919,19 @@ export function StepDetails({
           <h2 id="custom-pay-title" className="font-body text-title-md">
             Cara bayar pesanan custom
           </h2>
-          <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-body-sm">
-            <li>Kirim pesanan tanpa bayar dulu.</li>
-            <li>Admin mengirim harga final lewat WhatsApp.</li>
-            <li>Bayar DP dalam 15 menit setelah harga dikirim.</li>
-          </ol>
+          {fixed ? (
+            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-body-sm">
+              <li>Harga sudah pasti, tidak perlu menunggu konfirmasi.</li>
+              <li>Kirim pesanan, lalu bayar DP dalam 15 menit.</li>
+              <li>Admin mengecek pembayaran dan ketersediaan bunga, lalu memproses pesanan.</li>
+            </ol>
+          ) : (
+            <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5 text-body-sm">
+              <li>Kirim pesanan tanpa bayar dulu.</li>
+              <li>Admin mengecek ketersediaan bunga, lalu mengonfirmasi harga lewat WhatsApp.</li>
+              <li>Bayar DP dalam 15 menit setelah harga dikirim.</li>
+            </ol>
+          )}
         </section>
       </div>
     </div>

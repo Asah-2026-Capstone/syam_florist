@@ -1,8 +1,7 @@
 // Potongan UI pesanan custom yang dipakai wizard, form Isi Data, dan halaman pesanan terkirim.
 import type * as React from 'react'
-import { Info } from 'lucide-react'
 import { draftOtherFlowers, type CustomDraft } from '@/lib/custom-draft'
-import { formatPriceRange, type PriceRange } from '@/lib/custom-estimate'
+import { formatPriceRange, totalStems, type PriceRange } from '@/lib/custom-estimate'
 import { formatRupiah } from '@/lib/format'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL, MONEY_SOURCE_LABEL, OCCASION_LABEL, WRAPPING_LABEL } from '@/lib/labels'
 import {
@@ -51,8 +50,6 @@ export function WizardSteps({ step, skipFlowers = false }: { step: 1 | 2 | 3; sk
 
 // ===== Perkiraan harga =====
 
-export const ESTIMATE_NOTE = 'Harga final dikirim admin lewat WhatsApp sebelum Anda membayar. Belum termasuk ongkir.'
-
 export function EstimateCard({ estimate, className }: { estimate: PriceRange | null; className?: string }) {
   return (
     <section
@@ -60,7 +57,7 @@ export function EstimateCard({ estimate, className }: { estimate: PriceRange | n
       aria-label="Perkiraan harga"
       className={cn('rounded-2xl border border-outline-variant bg-surface-container-lowest p-4', className)}
     >
-      <p className="text-label-md uppercase tracking-wide text-on-surface-variant">Perkiraan harga</p>
+      <p className="text-label-md uppercase tracking-wide text-on-surface-variant">{estimate && estimate.min === estimate.max ? 'Harga rangkaian' : 'Perkiraan harga'}</p>
       {estimate ? (
         <p key={`${estimate.min}-${estimate.max}`} className="mt-1 animate-fade-up font-body text-headline-sm font-bold tabular-nums text-primary">
           {formatPriceRange(estimate)}
@@ -68,10 +65,6 @@ export function EstimateCard({ estimate, className }: { estimate: PriceRange | n
       ) : (
         <p className="mt-1 text-body-md text-on-surface-variant">Pilih jenis dan ukuran untuk melihat perkiraan.</p>
       )}
-      <p className="mt-2 flex gap-1.5 text-body-sm text-on-surface-variant">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {ESTIMATE_NOTE}
-      </p>
     </section>
   )
 }
@@ -114,11 +107,20 @@ export function draftView(draft: CustomDraft, options: CustomOptions): CustomIte
   return {
     kind: draft.kind,
     size: draft.size,
-    sizeHint: options.rates.find((r) => r.kind === draft.kind && r.size === draft.size)?.hint,
+    sizeHint: needsFlowerStep(draft.kind)
+      ? `${totalStems(draft.stems)} tangkai`
+      : options.rates.find((r) => r.kind === draft.kind && r.size === draft.size)?.hint,
     occasion: draft.occasion,
-    flowers: needsFlowerStep(draft.kind) ? options.flowers.filter((f) => draft.flowerIds.includes(f.id)).map((f) => f.name) : [],
+    flowers: needsFlowerStep(draft.kind)
+      ? draft.stems.flatMap((l) => {
+          const flower = options.flowers.find((f) => f.id === l.flowerId)
+          const color = options.colors.find((c) => c.id === l.colorId)
+          return flower ? [stemLabel(flower.name, color?.name, l.quantity)] : []
+        })
+      : [],
     otherFlowers: draftOtherFlowers(draft) ?? null,
-    colors: needsFlowerStep(draft.kind) ? draft.colorIds.flatMap((id) => options.colors.filter((c) => c.id === id)) : [],
+    // Buket bunga: warna sudah tertulis per bunga
+    colors: [],
     wrapping: hasWrapping(draft.kind) ? draft.wrapping : null,
     ribbonColor: hasWrapping(draft.kind) ? options.colors.find((c) => c.id === draft.ribbonColorId)?.name : null,
     ...(draft.kind === 'BUKET_UANG'
@@ -138,9 +140,16 @@ export function draftView(draft: CustomDraft, options: CustomOptions): CustomIte
 export function serverItemView(item: CustomItem): CustomItemView {
   return {
     ...item,
-    flowers: item.flowers.map((f) => f.name),
-    colors: item.colors,
+    sizeHint: item.kind === 'BUKET' ? `${totalStems(item.flowers)} tangkai` : undefined,
+    flowers: item.flowers.map((f) => (item.kind === 'BUKET' ? stemLabel(f.name, f.color?.name, f.quantity) : f.name)),
+    // Buket bunga: warna sudah tertulis per bunga (pesanan lama tanpa warna per bunga tetap menampilkan warnanya)
+    colors: item.kind === 'BUKET' && item.flowers.some((f) => f.color) ? [] : item.colors,
   }
+}
+
+/** "Mawar merah ×5" */
+export function stemLabel(flower: string, color: string | undefined, quantity: number) {
+  return `${flower}${color ? ` ${color.toLowerCase()}` : ''} ×${quantity}`
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -184,7 +193,7 @@ export function CustomItemDetails({ item, bare }: { item: CustomItemView; bare?:
           {[...item.flowers, ...(item.otherFlowers ? [item.otherFlowers] : [])].join(', ') || (item.kind === 'BUKET' ? '-' : 'Dipilihkan florist')}
         </Row>
       )}
-      {(item.kind === 'BUKET' || item.colors.length > 0) && <Row label="Warna">{item.colors.length > 0 ? <ColorDots colors={item.colors} /> : '-'}</Row>}
+      {item.colors.length > 0 && <Row label="Warna">{item.colors.length > 0 ? <ColorDots colors={item.colors} /> : '-'}</Row>}
       {item.wrapping && <Row label="Wrapping">{WRAPPING_LABEL[item.wrapping]}</Row>}
       {item.ribbonColor && <Row label="Warna pita">{item.ribbonColor}</Row>}
       {item.cardMessage && <Row label={cardLabel(item.kind)}>“{item.cardMessage}”</Row>}

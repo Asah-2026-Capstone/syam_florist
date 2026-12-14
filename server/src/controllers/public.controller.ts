@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import { CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL } from '@shared/labels'
 import { orderCodePrefix } from '@shared/order-code'
+import { hasFixedPrice } from '@shared/custom-estimate'
 import { orderSummaryName, proofUploadDeadline } from '@shared/order-rules'
 import { normalizeWhatsapp } from '@shared/phone'
 import { cached } from '../lib/cache'
@@ -77,7 +78,8 @@ export async function uploadReferences(req: Request, res: Response) {
 }
 
 // POST /api/orders — produk katalog, rangkaian custom, atau campuran keduanya.
-// Ada minimal satu item custom → seluruh pesanan mengikuti alur custom (Menunggu Harga).
+// Ada minimal satu item custom → seluruh pesanan mengikuti alur custom (Menunggu Harga),
+// kecuali semua rangkaian custom berharga pasti (buket bunga tanpa "bunga lain"): langsung menunggu pembayaran.
 export async function createOrder(req: Request, res: Response) {
   const data = parse(makeCreateOrderSchema(), req.body)
   if (data.referenceImageUrls.some((u) => !isOwnImageUrl(u))) {
@@ -101,19 +103,27 @@ export async function createOrder(req: Request, res: Response) {
   for (const [index, input] of data.customItems.entries()) {
     customItems.push((await buildCustomItem(input, `customItems.${index}`)).data)
   }
+  // Harga pasti: harga final rangkaian = harga yang dilihat pelanggan, tanpa menunggu admin
+  const fixedPrice = customItems.length > 0 && data.customItems.every(hasFixedPrice)
+  if (fixedPrice) for (const c of customItems) c.finalPrice = c.estimateMin
 
   // Kolom produk di Order menjadi ringkasan; rinciannya ada di OrderItem dan CustomItem
   const names = [
-    ...data.customItems.map((c) => `Custom: ${CUSTOM_KIND_LABEL[c.kind]} ${CUSTOM_SIZE_LABEL[c.size].toLowerCase()}`),
+    ...customItems.map((c) => `Custom: ${CUSTOM_KIND_LABEL[c.kind]} ${CUSTOM_SIZE_LABEL[c.size].toLowerCase()}`),
     ...items.map((i) => i.productNameSnapshot),
   ]
   const productName = orderSummaryName(names)
   const productId = items[0]?.productId ?? null
   const quantity = items.reduce((sum, i) => sum + i.quantity, 0) + customItems.length
-  const unitPrice = items.length === 1 && customItems.length === 0 ? items[0].unitPrice : 0
-  // Pesanan custom: totalPrice sementara = harga produk katalog saja; harga custom ditambahkan saat harga final dikirim
-  const totalPrice = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
+  const catalogTotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
+  const customTotal = fixedPrice ? customItems.reduce((sum, c) => sum + (c.finalPrice ?? 0), 0) : 0
+  const unitPrice =
+    items.length === 1 && customItems.length === 0 ? items[0].unitPrice : items.length === 0 && customItems.length === 1 ? customTotal : 0
+  // Pesanan custom: totalPrice sementara = harga produk katalog saja; harga custom ditambahkan saat harga final dikirim.
+  // Harga pasti: total langsung = katalog + harga rangkaian.
+  const totalPrice = catalogTotal + customTotal
   const isCustom = data.type === 'CUSTOM'
+  const awaitingPrice = isCustom && !fixedPrice
   const now = new Date()
   // Awalan kode dari isi pesanan: BKT/PPN/STF/BMJ/DKR, CST (custom), atau CMP (campuran)
   const prefix = orderCodePrefix(
@@ -132,9 +142,10 @@ export async function createOrder(req: Request, res: Response) {
         quantity,
         unitPrice,
         totalPrice,
-        paymentStatus: isCustom ? 'MENUNGGU_HARGA' : 'MENUNGGU_PEMBAYARAN',
-        // Hitung mundur bayar: katalog langsung berjalan; custom baru berjalan setelah harga final dikirim
-        paymentDeadline: isCustom ? null : proofUploadDeadline(now),
+        paymentStatus: awaitingPrice ? 'MENUNGGU_HARGA' : 'MENUNGGU_PEMBAYARAN',
+        // Hitung mundur bayar: katalog & custom berharga pasti langsung berjalan; custom lain setelah harga final dikirim
+        paymentDeadline: awaitingPrice ? null : proofUploadDeadline(now),
+        priceSentAt: isCustom && fixedPrice ? now : null,
         createdAt: now,
         items: { create: items },
         customItems: customItems.length ? { create: customItems } : undefined,

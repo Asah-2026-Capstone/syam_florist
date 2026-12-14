@@ -249,12 +249,18 @@ model CustomItem {
 }
 
 model CustomItemFlower {
+  id           Int        @id @default(autoincrement())
   customItemId String
   customItem   CustomItem @relation(fields: [customItemId], references: [id], onDelete: Cascade)
   flowerId     String
   flower       Flower     @relation(fields: [flowerId], references: [id], onDelete: Restrict)
+  /// Warna bunga di baris ini; null untuk pesanan lama sebelum warna dipilih per bunga
+  colorId      String?
+  color        Color?     @relation(fields: [colorId], references: [id], onDelete: SetNull)
+  /// Jumlah tangkai bunga ini (warna ini) di buket
+  quantity     Int        @default(1)
 
-  @@id([customItemId, flowerId])
+  @@index([customItemId])
   @@index([flowerId])
 }
 
@@ -287,8 +293,10 @@ model Flower {
   meaning         String
   /// Kunci ilustrasi SVG di frontend (mawar, lili, ...); kosong = ilustrasi umum
   illustrationKey String?
-  /// Tambahan harga untuk bunga premium
-  surcharge       Int                @default(0)
+  /// Harga jual per tangkai (data toko); dipakai menghitung perkiraan buket bunga custom
+  pricePerStem    Int                @default(0)
+  /// Warna yang tersedia untuk bunga ini (id Color, urut sesuai tampilan)
+  colorIds        String[]           @default([])
   sortOrder       Int                @default(0)
   isActive        Boolean            @default(true)
   createdAt       DateTime           @default(now())
@@ -305,6 +313,7 @@ model Color {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
   customItems CustomItemColor[]
+  flowerLines CustomItemFlower[]
 }
 
 model CustomRate {

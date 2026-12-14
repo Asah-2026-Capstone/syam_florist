@@ -14,7 +14,13 @@ import type { CustomItem, Order, OrderStatusLog, PaymentProof, Product, Whatsapp
 export const customItemsInclude = {
   orderBy: { createdAt: 'asc' },
   include: {
-    flowers: { include: { flower: { select: { id: true, name: true, illustrationKey: true, sortOrder: true } } } },
+    flowers: {
+      orderBy: { id: 'asc' },
+      include: {
+        flower: { select: { id: true, name: true, illustrationKey: true, sortOrder: true } },
+        color: { select: { id: true, name: true, hex: true } },
+      },
+    },
     colors: { orderBy: { rank: 'asc' }, include: { color: { select: { id: true, name: true, hex: true } } } },
     photos: { orderBy: { id: 'asc' } },
   },
@@ -60,7 +66,7 @@ export function toCustomItem(c: DbCustomItem): CustomItem {
     finalPrice: c.finalPrice,
     adminNote: c.adminNote,
     flowers: c.flowers
-      .map((f) => f.flower)
+      .map((f) => ({ ...f.flower, quantity: f.quantity, color: f.color }))
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map(({ sortOrder: _sortOrder, ...f }) => f),
     colors: c.colors.map((col) => ({ ...col.color, rank: col.rank })),

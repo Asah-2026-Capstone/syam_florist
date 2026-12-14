@@ -2,9 +2,8 @@
 // pesanan terkirim, sehingga tetap ada saat halaman dimuat ulang atau pelanggan berpindah ke katalog lalu kembali.
 // Tidak ada keranjang di database. Foto referensi langsung diunggah, jadi yang disimpan hanya URL-nya.
 import * as React from 'react'
-import { estimateForItem, findRate, type PriceRange } from './custom-estimate'
+import { bouquetSize, estimateForItem, findRate, totalStems, type PriceRange } from './custom-estimate'
 import {
-  MAX_CUSTOM_COLORS,
   MAX_CUSTOM_ITEMS,
   MAX_MONEY_SHEETS,
   MIN_MONEY_SHEETS,
@@ -85,10 +84,9 @@ export interface CustomDraft {
   kind?: DraftKind
   size?: CustomSize
   occasion?: Occasion
-  flowerIds: string[]
+  /** Khusus buket bunga: satu baris = satu bunga dengan satu warna dan jumlah tangkainya */
+  stems: StemLine[]
   otherFlowers: string
-  /** Berurutan: yang pertama warna utama */
-  colorIds: string[]
   wrapping?: Wrapping
   /** Warna pita (buket bunga & buket uang) */
   ribbonColorId?: string
@@ -102,16 +100,21 @@ export interface CustomDraft {
   photoUrls: string[]
 }
 
+export interface StemLine {
+  flowerId: string
+  colorId: string
+  quantity: number
+}
+
 export const EMPTY_DRAFT: CustomDraft = {
-  flowerIds: [],
+  stems: [],
   otherFlowers: '',
-  colorIds: [],
   cardMessage: '',
   floristNote: '',
   photoUrls: [],
 }
 
-const draftStore = createSessionStore<CustomDraft>('sf:custom-draft:v1', EMPTY_DRAFT)
+const draftStore = createSessionStore<CustomDraft>('sf:custom-draft:v2', EMPTY_DRAFT)
 
 export function useCustomDraft() {
   const draft = draftStore.useValue()
@@ -137,7 +140,7 @@ export interface OrderCart {
 }
 
 const EMPTY_CART: OrderCart = { customItems: [], items: [], editing: null }
-const cartStore = createSessionStore<OrderCart>('sf:order-cart:v1', EMPTY_CART)
+const cartStore = createSessionStore<OrderCart>('sf:order-cart:v2', EMPTY_CART)
 
 export function useOrderCart() {
   return cartStore.useValue()
@@ -208,8 +211,7 @@ export function isStep1Done(d: CustomDraft): d is CustomDraft & { kind: CustomKi
 /** Langkah 2 (bunga & warna) selesai, atau tidak perlu untuk jenis ini: langkah 3 boleh dibuka */
 export function isStep2Done(d: CustomDraft) {
   if (!isStep1Done(d)) return false
-  if (d.colorIds.length > MAX_CUSTOM_COLORS) return false
-  return !needsFlowerStep(d.kind) || (d.flowerIds.length > 0 && d.colorIds.length > 0)
+  return !needsFlowerStep(d.kind) || d.stems.length > 0
 }
 
 export type DetailErrors = Partial<Record<'moneyDenomination' | 'moneySheets' | 'moneySource', string>>
@@ -231,25 +233,38 @@ export function isDraftComplete(d: CustomDraft) {
   return isStep2Done(d) && Object.keys(detailErrors(d)).length === 0
 }
 
-/** Buang bunga/warna yang sudah tidak aktif. Mengembalikan null bila tidak ada yang berubah. */
+/** Buang bunga/warna yang sudah tidak aktif atau tidak tersedia lagi untuk bunganya. Mengembalikan null bila tidak ada yang berubah. */
 export function pruneDraft(d: CustomDraft, options: CustomOptions): Partial<CustomDraft> | null {
-  const flowerIds = d.flowerIds.filter((id) => options.flowers.some((f) => f.id === id))
-  const colorIds = d.colorIds.filter((id) => options.colors.some((c) => c.id === id))
+  const stems = d.stems.filter((l) => {
+    const flower = options.flowers.find((f) => f.id === l.flowerId)
+    return !!flower && flower.colorIds.includes(l.colorId) && options.colors.some((c) => c.id === l.colorId)
+  })
   const ribbonGone = !!d.ribbonColorId && !options.colors.some((c) => c.id === d.ribbonColorId)
-  if (flowerIds.length === d.flowerIds.length && colorIds.length === d.colorIds.length && !ribbonGone) return null
+  if (stems.length === d.stems.length && !ribbonGone) return null
   return {
-    flowerIds,
-    colorIds,
+    ...withStems(d, stems),
     ...(ribbonGone ? { ribbonColorId: undefined } : {}),
   }
+}
+
+/** Ubah baris bunga sekaligus ukuran buket (ditentukan dari total tangkai) */
+export function withStems(d: Pick<CustomDraft, 'kind'>, stems: StemLine[]): Partial<CustomDraft> {
+  return d.kind === 'BUKET' ? { stems, size: bouquetSize(totalStems(stems)) } : { stems }
 }
 
 export function draftEstimate(d: CustomDraft, options: CustomOptions | undefined): PriceRange | null {
   if (!options || !isStep1Done(d)) return null
   const rate = findRate(options.rates, d.kind, d.size)
   if (!rate) return null
-  const surcharges = options.flowers.filter((f) => d.flowerIds.includes(f.id)).map((f) => f.surcharge)
-  return estimateForItem(rate, d.kind, surcharges, d)
+  if (needsFlowerStep(d.kind)) {
+    // Buket bunga: harga baru ada setelah memilih bunga
+    const stems = d.stems.flatMap((l) => {
+      const flower = options.flowers.find((f) => f.id === l.flowerId)
+      return flower ? [{ pricePerStem: flower.pricePerStem, quantity: l.quantity }] : []
+    })
+    return stems.length > 0 ? estimateForItem(rate, d.kind, stems, d) : null
+  }
+  return estimateForItem(rate, d.kind, [], d)
 }
 
 /** "Bunga lain" hanya berlaku untuk buket bunga dan buket uang yang dicampur bunga segar; sisa dari jenis lain diabaikan */
@@ -269,9 +284,8 @@ export function draftToCustomItem(d: CustomDraft) {
     size: d.size,
     occasion: d.occasion,
     // Bunga yang dipilih saat jenisnya masih buket bunga tidak ikut terkirim untuk jenis lain
-    flowerIds: needsFlowerStep(d.kind) ? d.flowerIds : [],
-    // Selain buket bunga, warna dipilihkan florist; bunga lain hanya untuk buket bunga & buket uang bercampur bunga segar
-    colorIds: needsFlowerStep(d.kind) ? d.colorIds : [],
+    stems: needsFlowerStep(d.kind) ? d.stems.map(({ flowerId, colorId, quantity }) => ({ flowerId, colorId, quantity })) : [],
+    // Selain buket bunga, bunga & warna dipilihkan florist; bunga lain hanya untuk buket bunga & buket uang bercampur bunga segar
     otherFlowers: draftOtherFlowers(d),
     wrapping: wrapped ? d.wrapping : undefined,
     ribbonColorId: wrapped ? d.ribbonColorId : undefined,

@@ -93,7 +93,10 @@ export interface CustomFlowerOption {
   name: string
   meaning: string
   illustrationKey: string | null
-  surcharge: number
+  /** Harga jual per tangkai (data toko) */
+  pricePerStem: number
+  /** Warna yang tersedia untuk bunga ini (id warna, urut sesuai tampilan) */
+  colorIds: string[]
 }
 
 export interface CustomColorOption {
@@ -237,7 +240,8 @@ export interface CustomItem {
   finalPrice: number | null
   /** Catatan admin untuk pelanggan saat harga final dikirim */
   adminNote: string | null
-  flowers: { id: string; name: string; illustrationKey: string | null }[]
+  /** Satu baris = satu bunga dengan satu warna; quantity = jumlah tangkainya. color null untuk pesanan lama. */
+  flowers: { id: string; name: string; illustrationKey: string | null; quantity: number; color: { id: string; name: string; hex: string } | null }[]
   /** Berurutan: rank 1 = warna utama */
   colors: { id: string; name: string; hex: string; rank: number }[]
   photoUrls: string[]

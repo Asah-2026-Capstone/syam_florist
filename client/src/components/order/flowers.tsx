@@ -1,7 +1,7 @@
 // Ilustrasi bunga untuk pesanan custom. Warna kelopak bisa diganti; batang & daun tetap hijau.
 // Daftar bunga yang bisa dipilih ada di database (GET /api/custom/options); di sini hanya gambarnya.
 
-export type FlowerKind = 'mawar' | 'lili' | 'tulip' | 'matahari' | 'krisan' | 'anggrek' | 'babybreath' | 'hortensia'
+export type FlowerKind = 'mawar' | 'lili' | 'tulip' | 'matahari' | 'krisan' | 'anggrek' | 'babybreath' | 'hortensia' | 'daun'
 
 export interface FlowerOption {
   kind: FlowerKind
@@ -15,13 +15,15 @@ export interface FlowerOption {
 
 export const FLOWERS: FlowerOption[] = [
   { kind: 'mawar', name: 'Mawar', note: 'Cinta & apresiasi', base: '#B3263A', tintable: true },
-  { kind: 'lili', name: 'Lili', note: 'Ketulusan', base: '#FFFDF8', tintable: true },
+  { kind: 'lili', name: 'Lily', note: 'Ketulusan', base: '#FFFDF8', tintable: true },
   { kind: 'tulip', name: 'Tulip', note: 'Kebahagiaan', base: '#E58FA4', tintable: true },
   { kind: 'matahari', name: 'Matahari', note: 'Semangat', base: '#F2C744', tintable: false },
   { kind: 'krisan', name: 'Krisan', note: 'Doa & harapan', base: '#FFFDF8', tintable: true },
   { kind: 'anggrek', name: 'Anggrek', note: 'Keanggunan', base: '#8B5FA8', tintable: true },
   { kind: 'babybreath', name: "Baby's breath", note: 'Pemanis buket', base: '#FFFDF8', tintable: false },
   { kind: 'hortensia', name: 'Hortensia', note: 'Rasa syukur', base: '#7F9BD6', tintable: true },
+  // Daun pelengkap (ruskus, sridago): selalu hijau
+  { kind: 'daun', name: 'Daun', note: 'Daun pelengkap', base: '#6E8B5E', tintable: false },
 ]
 
 /**
@@ -139,6 +141,22 @@ function Head({ kind, color }: { kind: FlowerKind; color: string }) {
               <circle r=".7" fill="#F3DFAA" stroke="none" />
             </g>
           ))}
+        </g>
+      )
+    case 'daun':
+      return (
+        <g stroke={LEAF_DARK} strokeWidth=".8" strokeLinejoin="round">
+          <path d="M32 36c0-9-1-18 0-26" fill="none" />
+          {[
+            [-1, 30], [1, 26], [-1, 22], [1, 18], [-1, 14],
+          ].map(([side, y], i) => (
+            <path
+              key={i}
+              d={side < 0 ? `M32 ${y}c-4-1-9-4-10-9 5 0 9 4 10 9Z` : `M32 ${y}c4-1 9-4 10-9-5 0-9 4-10 9Z`}
+              fill={i % 2 === 0 ? color : LEAF}
+            />
+          ))}
+          <path d="M32 10c-2-2-2-5 0-7 2 2 2 5 0 7Z" fill={color} />
         </g>
       )
   }
