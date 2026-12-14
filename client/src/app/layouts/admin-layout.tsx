@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Bell, ExternalLink, LayoutDashboard, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote, Users } from 'lucide-react'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, LineChart, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Logo } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
@@ -29,6 +29,7 @@ const NAV = [
   { to: '/admin/produk', label: 'Produk', short: 'Produk', icon: Package },
   { to: '/admin/ulasan', label: 'Ulasan', short: 'Ulasan', icon: MessageSquareQuote },
   { to: '/admin/laporan', label: 'Laporan', short: 'Laporan', icon: BarChart3 },
+  { to: '/admin/analisis', label: 'Analisis Data', short: 'Analisis', icon: LineChart },
 ]
 
 // Menu khusus Superadmin
@@ -119,7 +120,7 @@ function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur pb-safe lg:hidden"
       aria-label="Menu admin"
     >
-      <ul className={cn('grid', nav.length > 6 ? 'grid-cols-7' : 'grid-cols-6')}>
+      <ul className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
         {nav.map(({ to, short, icon: Icon }) => (
           <li key={to}>
             <NavLink
@@ -133,7 +134,7 @@ function BottomNav() {
             >
               {({ isActive }) => (
                 <>
-                  <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-secondary-fixed')}>
+                  <span className={cn('flex h-7 w-full max-w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-secondary-fixed')}>
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   {short}
