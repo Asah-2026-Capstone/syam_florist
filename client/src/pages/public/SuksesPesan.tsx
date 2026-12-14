@@ -28,6 +28,7 @@ import { ApiError, errorMessage } from '@/lib/api/errors'
 import { todayWib } from '@/lib/dates'
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format'
 import { CANCEL_REASON_LABEL } from '@/lib/labels'
+import { PAYMENT_ACCOUNT } from '@/lib/shop-info'
 import { cn } from '@/lib/utils'
 import { makeProofSchema, type ProofFormValues } from '@/lib/validation'
 
@@ -314,12 +315,12 @@ function PaymentCard({ summary, onExpire }: { summary: OrderSummary; onExpire: (
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="rounded-xl border border-outline-variant bg-surface-container-low/80 p-4">
-          <p className="text-body-sm text-on-surface-variant">{setting.bankName}</p>
+          <p className="text-body-sm text-on-surface-variant">{PAYMENT_ACCOUNT.bankName}</p>
           <div className="mt-1 flex items-center justify-between gap-3">
-            <p className="font-body text-headline-sm font-bold tabular-nums tracking-wider text-primary">{setting.accountNo}</p>
-            <CopyButton text={setting.accountNo} label="Salin nomor rekening" toastText="Nomor rekening disalin" />
+            <p className="font-body text-headline-sm font-bold tabular-nums tracking-wider text-primary">{PAYMENT_ACCOUNT.accountNo}</p>
+            <CopyButton text={PAYMENT_ACCOUNT.accountNo} label="Salin nomor rekening" toastText="Nomor rekening disalin" />
           </div>
-          <p className="text-body-sm">a.n. {setting.accountName}</p>
+          <p className="text-body-sm">a.n. {PAYMENT_ACCOUNT.accountName}</p>
         </div>
 
         <div className="flex items-center gap-3 text-body-sm text-on-surface-variant" aria-hidden="true">
