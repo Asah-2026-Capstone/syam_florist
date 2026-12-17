@@ -19,8 +19,9 @@ export const getReviews = () => request<ReviewsResponse>('/reviews')
 export const createReview = (code: string, input: { phone: string; rating: number; comment: string }) =>
   request<{ id: string }>(`/orders/${encodeURIComponent(code.trim().toUpperCase())}/review`, { json: input })
 
-// Server membatasi AI 12 detik; klien memberi sedikit kelonggaran untuk jaringan
-const AI_CLIENT_TIMEOUT_MS = 15_000
+// Server menunggu model klasifikasi (AI_TIMEOUT_MS, 12-20 detik) lalu teks Gemini (AI_REPLY_TIMEOUT_MS, 10 detik);
+// klien memberi sedikit kelonggaran untuk jaringan
+const AI_CLIENT_TIMEOUT_MS = 35_000
 
 export async function getAiRecommendations(question: string): Promise<AiRecommendationResult> {
   const controller = new AbortController()

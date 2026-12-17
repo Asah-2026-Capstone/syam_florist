@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { BarChart3, Bell, ExternalLink, LayoutDashboard, LineChart, Loader2, LogOut, Package, PlusCircle, ReceiptText, MessageSquareQuote, Users } from 'lucide-react'
+import { BarChart3, Bell, ExternalLink, LayoutDashboard, LineChart, Loader2, LogOut, MoreHorizontal, Package, PlusCircle, ReceiptText, MessageSquareQuote, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { Logo } from '@/components/shared/misc'
 import { ErrorState } from '@/components/shared/states'
@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useDashboard, useLogout, useSession } from '@/hooks/queries'
 import { useSeo } from '@/lib/seo'
 import { errorMessage } from '@/lib/api/errors'
@@ -113,28 +114,36 @@ function Sidebar() {
   )
 }
 
+/** Jumlah menu yang tampil langsung di bar bawah (mobile); sisanya ada di "Lainnya" */
+const BOTTOM_PRIMARY = 4
+
 function BottomNav() {
   const nav = useNav()
+  const { pathname } = useLocation()
+  const [moreOpen, setMoreOpen] = React.useState(false)
+  const primary = nav.slice(0, BOTTOM_PRIMARY)
+  const more = nav.slice(BOTTOM_PRIMARY)
+  const moreActive = more.some(({ to }) => pathname === to || pathname.startsWith(`${to}/`))
+
+  const item = (active: boolean) =>
+    cn(
+      'flex h-16 w-full flex-col items-center justify-center gap-1 whitespace-nowrap text-label-md transition-colors',
+      active ? 'text-secondary' : 'text-on-surface-variant hover:text-primary',
+    )
+  const pill = (active: boolean) => cn('flex h-8 w-14 items-center justify-center rounded-full transition-colors', active && 'bg-secondary-fixed')
+
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-surface-container-lowest/95 shadow-bar backdrop-blur pb-safe lg:hidden"
       aria-label="Menu admin"
     >
-      <ul className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-        {nav.map(({ to, short, icon: Icon }) => (
+      <ul className="mx-auto grid max-w-lg grid-cols-5">
+        {primary.map(({ to, short, icon: Icon }) => (
           <li key={to}>
-            <NavLink
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'flex h-16 flex-col items-center justify-center gap-1 text-label-md transition-colors',
-                  isActive ? 'text-secondary' : 'text-on-surface-variant hover:text-primary',
-                )
-              }
-            >
+            <NavLink to={to} className={({ isActive }) => item(isActive)}>
               {({ isActive }) => (
                 <>
-                  <span className={cn('flex h-7 w-full max-w-12 items-center justify-center rounded-full transition-colors', isActive && 'bg-secondary-fixed')}>
+                  <span className={pill(isActive)}>
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   {short}
@@ -143,7 +152,47 @@ function BottomNav() {
             </NavLink>
           </li>
         ))}
+        {more.length > 0 && (
+          <li>
+            <button type="button" onClick={() => setMoreOpen(true)} className={item(moreActive)} aria-haspopup="dialog" aria-expanded={moreOpen}>
+              <span className={pill(moreActive)}>
+                <MoreHorizontal className="size-5" aria-hidden="true" />
+              </span>
+              Lainnya
+            </button>
+          </li>
+        )}
       </ul>
+
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>Menu lainnya</SheetTitle>
+            <SheetDescription className="sr-only">Menu admin yang tidak tampil di bar bawah</SheetDescription>
+          </SheetHeader>
+          <ul className="grid grid-cols-2 gap-3">
+            {more.map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  onClick={() => setMoreOpen(false)}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex min-h-14 items-center gap-3 rounded-2xl border px-4 text-label-lg transition-colors',
+                      isActive
+                        ? 'border-secondary bg-secondary-fixed text-secondary'
+                        : 'border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-high hover:text-primary',
+                    )
+                  }
+                >
+                  <Icon className="size-5 shrink-0" aria-hidden="true" />
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </SheetContent>
+      </Sheet>
     </nav>
   )
 }

@@ -170,6 +170,11 @@ export const cart = {
     draftStore.write(item)
     cartStore.update({ editing: index })
   },
+  /** Mulai buket bunga baru dengan bunga yang sudah dipilihkan (dari saran rekomendasi AI). Draf lama diganti. */
+  startBouquetWith(stems: StemLine[], occasion?: Occasion) {
+    draftStore.write({ ...EMPTY_DRAFT, kind: 'BUKET', occasion, ...withStems({ kind: 'BUKET' }, stems) })
+    cartStore.update({ editing: null })
+  },
   /** Mulai rangkaian custom baru (draf lama yang belum ditambahkan tetap dipakai) */
   startNewCustom() {
     if (cartStore.read().editing !== null) {

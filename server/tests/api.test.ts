@@ -268,40 +268,244 @@ describe('pemesanan', () => {
   })
 })
 
-describe('rekomendasi AI', () => {
-  const geminiReply = (payload: unknown) =>
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] }), { status: 200 }),
-    )
-
-  it('berhasil, maksimal 3 bunga, productId palsu & produk Habis dibuang', async () => {
-    geminiReply({
-      relevant: true,
-      intro: 'Selamat untuk wisudanya!',
-      items: [
-        { flowerName: 'Mawar Merah', definition: 'd', reason: 'r', productId: 'prd_mawar_merah_wisuda', productReason: 'cocok' },
-        { flowerName: 'Bunga Matahari', definition: 'd', reason: 'r', productId: 'id-karangan-ai', productReason: 'x' },
-        { flowerName: 'Mawar Putih', definition: 'd', reason: 'r', productId: 'prd_buket_uang_nikah', productReason: 'x' },
-        { flowerName: 'Lili', definition: 'd', reason: 'r', productId: 'prd_casablanca_sidang', productReason: 'x' },
-      ],
+describe('rekomendasi AI (layanan model + Gemini)', () => {
+  // Layanan AI FastAPI dipalsukan per endpoint; kontrak mengikuti Gen-AI-main/model/README.md Bab 7
+  // dan Fitur-Balasan-Gemini/README.md. /generate-reply default: gagal (produk tetap tampil, teks dari database).
+  type ReplyFn = (body: { message: string; predicted_event: string; products: { id: string; nama: string }[] }) => Response
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
+  const modelReply = (payload: Record<string, unknown>, status = 200, reply: ReplyFn = () => json({ detail: 'mati' }, 503)) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const body = JSON.parse(String((init as RequestInit).body))
+      if (String(url).endsWith('/generate-reply')) return reply(body)
+      return json({ status: 'ok', ...payload }, status)
     })
-    const res = await request(app).post('/api/ai/recommendations').send({ question: 'Rekomendasi bunga untuk wisuda' })
-    expect(res.status).toBe(200)
-    expect(res.body.data.items).toHaveLength(3)
-    expect(res.body.data.items[0].product.id).toBe('prd_mawar_merah_wisuda')
-    expect(res.body.data.items[1].product).toBeNull()
-    expect(res.body.data.items[2].product).toBeNull()
-    expect(res.body.data.note).toMatch(/bersifat saran/)
-    // Katalog yang dikirim ke AI hanya produk tersedia & terpublikasi
-    const sentBody = String((vi.mocked(fetch).mock.calls[0][1] as RequestInit).body)
-    expect(sentBody).not.toContain('prd_buket_uang_nikah')
-    expect(sentBody).not.toContain('prd_mawar_oranye')
+  const productsOf = (data: { items: { product: { id: string; price: number; occasions: string[]; isAvailable: boolean } }[] }) =>
+    data.items.map((i) => i.product)
+  const prediction = (event: string | null, budget: number | null, confidence = 0.82) => ({
+    predicted_event: event,
+    confidence,
+    fallback_used: event === null,
+    max_budget: budget,
+    message: event ? `Rekomendasi terbaik untuk momen ${event}.` : 'Maaf kak, boleh diceritakan bunganya untuk acara apa?',
   })
-  it('pertanyaan di luar topik ditolak ramah', async () => {
-    geminiReply({ relevant: false, intro: '', items: [] })
+
+  it('berhasil: produk sesuai acara, tersedia, terpublikasi, dan di bawah anggaran (maks. 3)', async () => {
+    modelReply(prediction('Sidang', 180_000))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'buat temen sidang skripsi budget 180rb' })
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    expect(data).toMatchObject({ eventLabel: 'Sidang', occasion: 'SIDANG', maxBudget: 180_000, overBudget: false, confidence: 0.82 })
+    expect(data.intro).toMatch(/Sidang.*Rp\s?180\.000/)
+    expect(data.note).toMatch(/bersifat saran/)
+    const products = productsOf(data)
+    expect(products.length).toBeGreaterThan(0)
+    expect(products.length).toBeLessThanOrEqual(3)
+    for (const p of products) {
+      expect(p.occasions).toContain('SIDANG')
+      expect(p.price).toBeLessThanOrEqual(180_000)
+      expect(p.isAvailable).toBe(true)
+    }
+    expect(products.map((p) => p.id)).not.toContain('prd_mawar_oranye') // tersembunyi
+    // Layanan teks mati: produk tetap tampil dengan deskripsi database
+    expect(data.generated).toBe(false)
+    expect(data.items.every((i: { source: string; meaning: unknown }) => i.source === 'database' && i.meaning === null)).toBe(true)
+    // Pertanyaan diteruskan apa adanya ke endpoint /predict-need
+    const [url, init] = vi.mocked(fetch).mock.calls[0]
+    expect(String(url)).toMatch(/\/predict-need$/)
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ message: 'buat temen sidang skripsi budget 180rb' })
+  })
+  it('label model dipetakan ke acara katalog; tanpa anggaran tidak memfilter harga', async () => {
+    modelReply(prediction('Penyemangat', null))
+    const umum = await request(app).post('/api/ai/recommendations').send({ question: 'sahabat lagi dirawat di rumah sakit' })
+    expect(umum.status).toBe(200)
+    expect(umum.body.data).toMatchObject({ occasion: 'UMUM', maxBudget: null, overBudget: false })
+    expect(productsOf(umum.body.data).every((p) => p.occasions.includes('UMUM'))).toBe(true)
+
+    vi.restoreAllMocks()
+    modelReply(prediction('Romantis', null))
+    const romantis = await request(app).post('/api/ai/recommendations').send({ question: 'mau kasih bunga buat pacar' })
+    expect(romantis.body.data.occasion).toBe('ANNIVERSARY')
+  })
+  it('tidak ada produk di bawah anggaran → tampilkan termurah untuk acara itu dengan keterangan', async () => {
+    modelReply(prediction('Pernikahan', 10_000))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'teman akad minggu depan budget 10rb' })
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    expect(data.overBudget).toBe(true)
+    expect(data.intro).toMatch(/di bawah Rp\s?10\.000/)
+    const prices = productsOf(data).map((p) => p.price)
+    expect(prices).toEqual([...prices].sort((a, b) => a - b))
+    expect(productsOf(data).map((p) => p.id)).not.toContain('prd_buket_uang_nikah') // habis
+  })
+  it('Gemini menulis pembuka, makna, dan alasan untuk produk terpilih; urutan & id dari database', async () => {
+    const sent: Parameters<ReplyFn>[0][] = []
+    modelReply(prediction('Sidang', null), 200, (body) => {
+      sent.push(body)
+      const [first, ...rest] = body.products
+      return json({
+        status: 'ok',
+        pembuka: 'Selamat buat temannya yang sidang kak, ini pilihannya.',
+        // Urutan dibalik, ada id asing, dan produk pertama memakai teks cadangan
+        produk: [
+          ...rest.map((p) => ({ id: p.id, nama: p.nama, makna_bunga: `Makna ${p.id}`, alasan_cocok: `Alasan ${p.id}`, deskripsi: `Makna ${p.id} Alasan ${p.id}`, source: 'gemini' })),
+          { id: 'prd_karangan_ai', nama: 'x', makna_bunga: 'x', alasan_cocok: 'x', deskripsi: 'x', source: 'gemini' },
+          { id: first.id, nama: first.nama, makna_bunga: null, alasan_cocok: null, deskripsi: 'Deskripsi database tanpa harga.', source: 'database' },
+        ],
+        source: 'gemini',
+        fallback_used: false,
+        error_code: null,
+        waktu_detik: 1.2,
+      })
+    })
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'teman baru selesai sidang skripsi' })
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    // Gemini hanya menerima produk pilihan backend, tanpa harga
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ message: 'teman baru selesai sidang skripsi', predicted_event: 'Sidang' })
+    expect(sent[0].products.map((p) => p.id)).toEqual(productsOf(data).map((p) => p.id))
+    expect(JSON.stringify(sent[0])).not.toMatch(/price|harga/)
+
+    expect(data.generated).toBe(true)
+    expect(data.intro).toBe('Selamat buat temannya yang sidang kak, ini pilihannya.')
+    expect(data.items).toHaveLength(productsOf(data).length)
+    const [first, ...rest] = data.items
+    expect(first).toMatchObject({ meaning: null, reason: null, description: 'Deskripsi database tanpa harga.', source: 'database' })
+    for (const it of rest) {
+      expect(it).toMatchObject({ meaning: `Makna ${it.product.id}`, reason: `Alasan ${it.product.id}`, source: 'gemini' })
+    }
+    expect(JSON.stringify(data)).not.toContain('prd_karangan_ai')
+
+    // Riwayat hasil tersimpan di database
+    const log = await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'teman baru selesai sidang skripsi' }, orderBy: { createdAt: 'desc' } })
+    expect(log).toMatchObject({ success: true, eventLabel: 'Sidang', confidence: 0.82, textSource: 'gemini', errorCode: null, intro: data.intro })
+    expect(log.productIds).toEqual(productsOf(data).map((p) => p.id))
+    expect(log.descriptions).toEqual(
+      data.items.map((i: { product: { id: string }; meaning: string | null; reason: string | null; description: string; source: string }) => ({
+        productId: i.product.id, makna: i.meaning, alasan: i.reason, deskripsi: i.description, source: i.source,
+      })),
+    )
+  })
+  it('Gemini gagal (kuota habis) → teks cadangan, alasannya tercatat; respons teks rusak → deskripsi database', async () => {
+    modelReply(prediction('Wisuda', null), 200, (body) =>
+      json({
+        status: 'ok',
+        pembuka: 'Ini rekomendasi bunga yang cocok untuk kakak:',
+        produk: body.products.map((p) => ({ id: p.id, nama: p.nama, makna_bunga: null, alasan_cocok: null, deskripsi: 'Teks cadangan.', source: 'database' })),
+        source: 'cadangan',
+        fallback_used: true,
+        error_code: 'GEMINI_QUOTA_EXCEEDED',
+        waktu_detik: 0,
+      }),
+    )
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'buket wisuda adik cadangan' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.generated).toBe(false)
+    expect(res.body.data.intro).toMatch(/^Rekomendasi terbaik untuk momen Wisuda/)
+    expect(res.body.data.items.every((i: { description: string }) => i.description === 'Teks cadangan.')).toBe(true)
+    const log = await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'buket wisuda adik cadangan' } })
+    expect(log).toMatchObject({ success: true, textSource: 'cadangan', errorCode: 'GEMINI_QUOTA_EXCEEDED' })
+
+    vi.restoreAllMocks()
+    modelReply(prediction('Wisuda', null), 200, () => json({ rusak: true }))
+    const broken = await request(app).post('/api/ai/recommendations').send({ question: 'buket wisuda adik rusak' })
+    expect(broken.status).toBe(200)
+    for (const it of broken.body.data.items) expect(it.description).toBe(it.product.description)
+    expect(await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'buket wisuda adik rusak' } })).toMatchObject({
+      textSource: 'tidak_tersedia',
+      errorCode: 'REPLY_UNAVAILABLE',
+    })
+  })
+  it('confidence di bawah ambang (fallback) → 400 dengan pesan dari model', async () => {
+    modelReply(prediction(null, null, 0.19))
     const res = await request(app).post('/api/ai/recommendations').send({ question: 'resep nasi goreng enak' })
     expect(res.status).toBe(400)
-    expect(res.body.error.message).toMatch(/seputar bunga/)
+    expect(res.body.error.code).toBe('VALIDATION_ERROR')
+    expect(res.body.error.message).toMatch(/acara apa/)
+    expect(await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'resep nasi goreng enak' }, orderBy: { createdAt: 'desc' } })).toMatchObject({
+      success: false,
+      eventLabel: null,
+      confidence: 0.19,
+      errorCode: 'LOW_CONFIDENCE',
+      productIds: [],
+    })
+  })
+  it('menyebut bunga tanpa acara jelas → saran buket custom dari stok bunga satuan (bukan 400)', async () => {
+    modelReply(prediction(null, null, 0.31))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'saya mau bunga yang ada lily nya' })
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    expect(data).toMatchObject({ eventLabel: null, occasion: null, confidence: 0.31, items: [], generated: false })
+    expect(data.custom.flowers).toEqual([
+      { id: 'flw_lili', name: 'Lily', meaning: 'Ketulusan', illustrationKey: 'lili', pricePerStem: 150_000, color: { id: 'clr_putih', name: 'Putih', hex: '#FFFDF8' } },
+    ])
+    expect(data.custom.unavailable).toEqual([])
+    expect(data.custom.message).toMatch(/Lily \(Rp\s?150\.000\/tangkai\)/)
+    expect(data.intro).toMatch(/Lily/)
+    expect(await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'saya mau bunga yang ada lily nya' }, orderBy: { createdAt: 'desc' } })).toMatchObject({
+      success: true,
+      textSource: 'custom',
+      errorCode: 'LOW_CONFIDENCE',
+      descriptions: { custom: [{ flowerId: 'flw_lili', colorId: 'clr_putih' }], unavailable: [] },
+    })
+  })
+  it('acara jelas + bunga disebut → produk katalog tetap tampil, ditambah saran custom dengan warna yang disebut', async () => {
+    modelReply(prediction('Wisuda', null))
+    const res = await request(app)
+      .post('/api/ai/recommendations')
+      .send({ question: 'buket wisuda pakai mawar merah muda dan baby breath, ada anggrek juga?' })
+    expect(res.status).toBe(200)
+    const data = res.body.data
+    expect(data.occasion).toBe('WISUDA')
+    expect(data.items.length).toBeGreaterThan(0)
+    // "merah muda" tidak terbaca sebagai "merah"; Pikok tidak punya warna merah muda → warna pertamanya
+    expect(data.custom.flowers.map((f: { id: string; color: { id: string } }) => [f.id, f.color.id])).toEqual([
+      ['flw_mawar', 'clr_merah_muda'],
+      ['flw_pikok', 'clr_putih'],
+    ])
+    expect(data.custom.unavailable).toEqual(['Anggrek'])
+    expect(data.custom.message).toMatch(/Anggrek belum tersedia/)
+  })
+  it('hanya bunga yang belum tersedia → saran berisi daftar bunga yang ada; tanpa nama bunga tetap 400', async () => {
+    modelReply(prediction(null, null, 0.2))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'ada bunga anggrek ungu kak?' })
+    expect(res.status).toBe(200)
+    expect(res.body.data.custom).toMatchObject({ flowers: [], unavailable: ['Anggrek'] })
+    expect(res.body.data.custom.message).toMatch(/tersedia untuk pesanan custom: Mawar, Lily/)
+    // "sunflower" dikenali sebagai Matahari
+    vi.restoreAllMocks()
+    modelReply(prediction(null, null, 0.2))
+    const alias = await request(app).post('/api/ai/recommendations').send({ question: 'mau sunflower aja' })
+    expect(alias.body.data.custom.flowers.map((f: { id: string }) => f.id)).toEqual(['flw_matahari'])
+  })
+  it('layanan model mati tetapi bunga disebut → saran custom tetap tampil', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'pesan buket tulip kuning' })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({ confidence: null, eventLabel: null, items: [] })
+    expect(res.body.data.custom.flowers).toMatchObject([{ id: 'flw_tulip', color: { id: 'clr_kuning' } }])
+    expect(await prisma.aiQueryLog.findFirstOrThrow({ where: { question: 'pesan buket tulip kuning' }, orderBy: { createdAt: 'desc' } })).toMatchObject({
+      success: true,
+      errorCode: 'AI_UNAVAILABLE',
+      textSource: 'custom',
+    })
+  })
+  it('teks hanya simbol (400 dari model) → pesan ramah; respons di luar kontrak → AI_UNAVAILABLE', async () => {
+    modelReply({ detail: { code: 'INVALID_INPUT', message: 'x' } }, 400)
+    const symbols = await request(app).post('/api/ai/recommendations').send({ question: '🌸🌸🌸🌸🌸' })
+    expect(symbols.status).toBe(400)
+    expect(symbols.body.error.message).toMatch(/dengan kata-kata/)
+
+    vi.restoreAllMocks()
+    modelReply(prediction('Acara Baru', null))
+    const unknown = await request(app).post('/api/ai/recommendations').send({ question: 'bunga untuk acara baru' })
+    expect(unknown.status).toBe(503)
+
+    vi.restoreAllMocks()
+    modelReply({ hasil: 'bukan kontrak' })
+    const broken = await request(app).post('/api/ai/recommendations').send({ question: 'bunga untuk wisuda adik' })
+    expect(broken.status).toBe(503)
+    expect(broken.body.error.code).toBe('AI_UNAVAILABLE')
   })
   it('timeout → AI_TIMEOUT dengan pesan ramah', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(
@@ -315,18 +519,27 @@ describe('rekomendasi AI', () => {
     expect(res.body.error.code).toBe('AI_TIMEOUT')
     expect(res.body.error.message).toMatch(/asisten rekomendasi sedang sibuk/)
   })
-  it('kuota habis (HTTP 429 dari Gemini) → AI_UNAVAILABLE; pertanyaan terlalu pendek → 400', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('quota', { status: 429 }))
+  it('model belum siap (HTTP 503) atau mati → AI_UNAVAILABLE; pertanyaan terlalu pendek → 400', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"detail":{"code":"AI_UNAVAILABLE"}}', { status: 503 }))
+    const res = await request(app).post('/api/ai/recommendations').send({ question: 'Bunga untuk ulang tahun ibu' })
+    expect(res.status).toBe(503)
+    expect(res.body.error.code).toBe('AI_UNAVAILABLE')
+    vi.mocked(fetch).mockRejectedValue(new TypeError('fetch failed'))
+    const down = await request(app).post('/api/ai/recommendations').send({ question: 'Bunga untuk ulang tahun ibu' })
+    expect(down.status).toBe(503)
+  })
+  it('pertanyaan terlalu pendek → 400; setiap pemanggilan tercatat', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('down', { status: 502 }))
     const res = await request(app).post('/api/ai/recommendations').send({ question: 'Bunga untuk ulang tahun ibu' })
     expect(res.status).toBe(503)
     expect(res.body.error.code).toBe('AI_UNAVAILABLE')
     expect((await request(app).post('/api/ai/recommendations').send({ question: 'abc' })).status).toBe(400)
     expect(await prisma.aiQueryLog.count()).toBeGreaterThanOrEqual(4)
   })
-  it('rate limit 10 permintaan per 15 menit per IP', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('quota', { status: 429 }))
+  it('rate limit per 15 menit per IP (RATE_LIMIT_AI_MAX)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('down', { status: 502 }))
     let last = 0
-    for (let i = 0; i < 8; i++) last = (await request(app).post('/api/ai/recommendations').send({ question: 'Bunga untuk wisuda' })).status
+    for (let i = 0; i < 10; i++) last = (await request(app).post('/api/ai/recommendations').send({ question: 'Bunga untuk wisuda' })).status
     expect(last).toBe(429)
   })
 })

@@ -30,11 +30,43 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
-      - key: GEMINI_API_KEY
+      # URL publik layanan model di bawah, contoh https://syam-florist-ai.onrender.com
+      - key: AI_SERVICE_URL
         sync: false
+      # Layanan model bisa tidur (free tier); beri waktu untuk bangun
+      - key: AI_TIMEOUT_MS
+        value: '20000'
+      # Layanan AI membatasi Gemini 8 detik lalu memakai teks cadangan
+      - key: AI_REPLY_TIMEOUT_MS
+        value: '10000'
       - key: WA_GATEWAY_TOKEN
         sync: false
       - key: WA_ADMIN_TARGET
         sync: false
       - key: PAYMENT_ACCOUNT_NUMBER
         sync: false
+
+  # Layanan AI rekomendasi (folder Gen-AI-main/model): model klasifikasi /predict-need + Gemini /generate-reply.
+  # Dipanggil oleh backend, bukan frontend. API key Gemini hanya ada di layanan ini.
+  - type: web
+    name: syam-florist-ai
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: Gen-AI-main/model
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: CONFIDENCE_THRESHOLD
+        value: '0.55'
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_TIMEOUT_DETIK
+        value: '8'
+      - key: CACHE_JAM
+        value: '6'

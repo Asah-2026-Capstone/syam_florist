@@ -1,154 +1,318 @@
-// Rekomendasi bunga dengan Google Gemini (PRD Bab 6 B).
-// - AI hanya menerima daftar produk yang tersedia & terpublikasi, dan setiap productId divalidasi ulang di server.
-// - Batas waktu AI_TIMEOUT_MS; gagal/lambat/kuota habis → pesan ramah.
-// - Hasil tidak disimpan; hanya jumlah pemanggilan (AiQueryLog, IP di-hash).
+// Rekomendasi bunga: sistem hibrida milik tim Gen AI (folder Gen-AI-main/model, layanan FastAPI).
+// 1. POST /predict-need (model klasifikasi): acara, confidence, anggaran, dan keputusan fallback.
+//    Pertanyaan di luar konteks berhenti di sini.
+// 2. Express (file ini): memetakan label ke acara katalog, lalu mengambil maksimal
+//    AI_MAX_RECOMMENDATIONS produk yang terpublikasi, tersedia, dan harganya <= anggaran.
+// 3. POST /generate-reply (Gemini): menulis kalimat pembuka serta makna bunga & alasan cocok
+//    untuk produk yang SUDAH dipilih. Gemini tidak memilih produk.
+//    Gemini gagal/lambat/kuota habis → layanan AI membalas teks cadangan; layanan mati → deskripsi database.
+// 4. Bila pertanyaan menyebut nama bunga ("yang ada lily-nya"), bunga itu dicocokkan dengan stok bunga
+//    satuan pesanan custom (ai-custom.ts) dan disarankan sebagai buket custom. Saran ini tetap muncul walau
+//    acaranya tidak terbaca atau layanan model sedang mati.
+// Setiap permintaan dicatat beserta hasilnya di AiQueryLog (IP di-hash).
 import crypto from 'node:crypto'
 import { z } from 'zod'
-import type { AiRecommendationResult, Product } from '@shared/types'
-import { CATEGORY_LABEL, OCCASION_LABEL } from '@shared/labels'
+import type { Prisma } from '@prisma/client'
+import type { AiCustomSuggestion, AiRecommendationResult, AiRecommendedProduct, Occasion, Product } from '@shared/types'
+import { formatRupiah } from '@shared/format'
+import { CATEGORY_LABEL } from '@shared/labels'
 import { env } from '../config/env'
 import { AppError } from '../lib/errors'
 import { prisma } from '../lib/prisma'
 import { toProduct } from '../lib/serialize'
+import { matchCustomFlowers } from './ai-custom'
 
 const NOTE = 'Rekomendasi ini bersifat saran. Ketersediaan bunga akan kami konfirmasi saat pemesanan.'
-const OFF_TOPIC =
-  'Maaf, kami hanya bisa membantu pertanyaan seputar bunga, acara, dan pesanan di Syam Florist. Coba tanyakan, misalnya, "bunga untuk wisuda".'
+const FALLBACK_MESSAGE =
+  'Maaf kak, boleh diceritakan bunganya untuk acara apa? Misalnya wisuda, ulang tahun, atau pernikahan.'
 
-const SYSTEM_INSTRUCTION = `Anda adalah asisten toko bunga "Syam Florist" di Depok. Jawab dalam Bahasa Indonesia yang hangat, sopan, dan singkat, memakai sapaan "Anda".
-Tugas: dari pertanyaan pelanggan, sarankan MAKSIMAL 3 jenis bunga yang cocok untuk acara/kebutuhannya.
-Untuk setiap jenis bunga isi:
-- flowerName: nama jenis bunga (contoh "Mawar Merah", "Lili Casablanca").
-- definition: satu kalimat singkat tentang bunga itu.
-- reason: satu-dua kalimat makna atau alasan cocok untuk acara tersebut.
-- productId: ID SATU produk dari KATALOG yang paling relevan dengan bunga itu. WAJIB persis salah satu ID di katalog. Kosongkan ("") bila tidak ada yang cocok. Jangan mengarang ID.
-- productReason: satu kalimat alasan produk itu cocok, kosongkan bila productId kosong.
-intro: satu kalimat pembuka ramah khas toko.
-relevant: false bila pertanyaan TIDAK berkaitan dengan bunga, hadiah, acara, ucapan, atau toko bunga; selain itu true.
-Jangan menyebut harga, jangan menjanjikan stok, jangan memakai produk di luar katalog.`
-
-const responseSchema = {
-  type: 'OBJECT',
-  properties: {
-    relevant: { type: 'BOOLEAN' },
-    intro: { type: 'STRING' },
-    items: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          flowerName: { type: 'STRING' },
-          definition: { type: 'STRING' },
-          reason: { type: 'STRING' },
-          productId: { type: 'STRING' },
-          productReason: { type: 'STRING' },
-        },
-        required: ['flowerName', 'definition', 'reason', 'productId'],
-      },
-    },
-  },
-  required: ['relevant', 'intro', 'items'],
+/**
+ * Label model → acara di katalog. Label model harus sama dengan GET /labels di layanan AI.
+ * "Romantis" memakai acara Anniversary (buket romantis ikut ditandai Anniversary),
+ * "Penyemangat" (teman sakit, butuh semangat) memakai produk acara Umum.
+ */
+export const EVENT_TO_OCCASION: Record<string, Occasion> = {
+  Wisuda: 'WISUDA',
+  Sidang: 'SIDANG',
+  'Ulang Tahun': 'ULANG_TAHUN',
+  Romantis: 'ANNIVERSARY',
+  Pernikahan: 'PERNIKAHAN',
+  Peresmian: 'GRAND_OPENING',
+  Dukacita: 'DUKA',
+  Penyemangat: 'UMUM',
 }
 
-const aiOutput = z.object({
-  relevant: z.boolean(),
-  intro: z.string().max(600).default(''),
-  items: z
+const predictOutput = z.object({
+  predicted_event: z.string().nullable(),
+  confidence: z.number().min(0).max(1),
+  fallback_used: z.boolean(),
+  max_budget: z.number().int().nonnegative().nullable(),
+  message: z.string().max(500).optional(),
+})
+
+const replyOutput = z.object({
+  pembuka: z.string().max(600),
+  produk: z
     .array(
       z.object({
-        flowerName: z.string().min(1).max(80),
-        definition: z.string().max(400).default(''),
-        reason: z.string().max(600).default(''),
-        productId: z.string().max(60).optional().default(''),
-        productReason: z.string().max(400).optional().default(''),
+        id: z.string(),
+        makna_bunga: z.string().max(600).nullable(),
+        alasan_cocok: z.string().max(800).nullable(),
+        deskripsi: z.string().max(1500),
+        source: z.string(),
       }),
     )
-    .default([]),
+    .max(10),
+  /** gemini | cache | cadangan */
+  source: z.string(),
+  error_code: z.string().nullable().optional(),
 })
+
+type Reply = z.infer<typeof replyOutput>
+type Prediction = z.infer<typeof predictOutput>
+
+/** Data riwayat yang dikumpulkan selama proses, lalu disimpan sekali di akhir */
+interface LogData {
+  success: boolean
+  eventLabel?: string
+  confidence?: number
+  maxBudget?: number | null
+  productIds?: string[]
+  intro?: string
+  descriptions?: Prisma.InputJsonValue
+  textSource?: string
+  errorCode?: string
+}
 
 function hashIp(ip: string) {
   return crypto.createHash('sha256').update(`${ip}:${env.JWT_SECRET}`).digest('hex').slice(0, 32)
 }
 
-async function callGemini(question: string, catalog: Product[]) {
-  if (!env.GEMINI_API_KEY) throw new AppError('AI_UNAVAILABLE')
-  const catalogText = catalog
-    .map((p) =>
-      JSON.stringify({
-        id: p.id,
-        nama: p.name,
-        kategori: CATEGORY_LABEL[p.category],
-        acara: p.occasions.map((o) => OCCASION_LABEL[o]),
-        deskripsi: p.description.slice(0, 160),
-      }),
-    )
-    .join('\n')
-
+/** POST JSON ke layanan AI dengan batas waktu. Melempar error mentah (AbortError, TypeError, dll.). */
+async function postJson(path: string, body: unknown, timeoutMs: number) {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), env.AI_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`, {
+    return await fetch(`${env.AI_SERVICE_URL}${path}`, {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-        contents: [{ role: 'user', parts: [{ text: `KATALOG (satu produk per baris):\n${catalogText}\n\nPERTANYAAN PELANGGAN:\n${question}` }] }],
-        generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: 1500,
-          responseMimeType: 'application/json',
-          responseSchema,
-          // Model 2.5 Flash: matikan "thinking" agar respons cepat dan hemat kuota
-          ...(env.GEMINI_MODEL.includes('2.5-flash') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        },
-      }),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
     })
-    if (!res.ok) {
-      console.warn(`[ai] Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`)
-      throw new AppError('AI_UNAVAILABLE')
-    }
-    const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
-    const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
-    const parsed = aiOutput.safeParse(JSON.parse(text))
-    if (!parsed.success) throw new AppError('AI_UNAVAILABLE')
-    return parsed.data
-  } catch (err) {
-    if (err instanceof AppError) throw err
-    if (err instanceof Error && err.name === 'AbortError') throw new AppError('AI_TIMEOUT')
-    console.warn('[ai] gagal memanggil Gemini:', err instanceof Error ? err.message : err)
-    throw new AppError('AI_UNAVAILABLE')
   } finally {
     clearTimeout(timer)
   }
 }
 
+async function predictNeed(message: string) {
+  try {
+    const res = await postJson('/predict-need', { message }, env.AI_TIMEOUT_MS)
+    // 400/422 dari model: teks hanya berisi simbol/emoji
+    if (res.status === 400 || res.status === 422) {
+      throw new AppError('VALIDATION_ERROR', 'Tulis kebutuhan Anda dengan kata-kata, misalnya "buket untuk wisuda teman".')
+    }
+    if (!res.ok) {
+      console.warn(`[ai] /predict-need HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`)
+      throw new AppError('AI_UNAVAILABLE')
+    }
+    const parsed = predictOutput.safeParse(await res.json())
+    if (!parsed.success) {
+      console.warn('[ai] respons /predict-need tidak sesuai kontrak')
+      throw new AppError('AI_UNAVAILABLE')
+    }
+    return parsed.data
+  } catch (err) {
+    if (err instanceof AppError) throw err
+    if (err instanceof Error && err.name === 'AbortError') throw new AppError('AI_TIMEOUT')
+    console.warn('[ai] gagal menghubungi layanan AI:', err instanceof Error ? err.message : err)
+    throw new AppError('AI_UNAVAILABLE')
+  }
+}
+
+/** Teks Gemini untuk produk terpilih. null bila layanan teks tidak bisa dipakai (produk tetap tampil). */
+async function generateReply(message: string, eventLabel: string, products: Product[]): Promise<Reply | null> {
+  try {
+    const res = await postJson(
+      '/generate-reply',
+      {
+        message,
+        predicted_event: eventLabel,
+        products: products.map((p) => ({
+          id: p.id,
+          nama: p.name.slice(0, 120),
+          kategori: CATEGORY_LABEL[p.category],
+          deskripsi: p.description.slice(0, 1000),
+        })),
+      },
+      env.AI_REPLY_TIMEOUT_MS,
+    )
+    if (!res.ok) {
+      console.warn(`[ai] /generate-reply HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`)
+      return null
+    }
+    const parsed = replyOutput.safeParse(await res.json())
+    if (!parsed.success) {
+      console.warn('[ai] respons /generate-reply tidak sesuai kontrak')
+      return null
+    }
+    return parsed.data
+  } catch (err) {
+    console.warn('[ai] /generate-reply gagal:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+function databaseItem(product: Product): AiRecommendedProduct {
+  return { product, meaning: null, reason: null, description: product.description, source: 'database' }
+}
+
+/** Gabungkan produk dari database dengan teks dari layanan AI, mengikuti id dan urutan produk */
+function mergeTexts(products: Product[], reply: Reply | null): AiRecommendedProduct[] {
+  const byId = new Map((reply?.produk ?? []).map((t) => [t.id, t]))
+  return products.map((product) => {
+    const text = byId.get(product.id)
+    if (!text || !text.deskripsi.trim()) return databaseItem(product)
+    const fromGemini = text.source === 'gemini'
+    return {
+      product,
+      meaning: fromGemini ? text.makna_bunga : null,
+      reason: fromGemini ? text.alasan_cocok : null,
+      description: text.deskripsi,
+      source: fromGemini ? 'gemini' : 'database',
+    }
+  })
+}
+
+/** Hasil yang hanya berisi saran custom: acara tidak terbaca, tetapi pertanyaan menyebut nama bunga */
+function customOnly(custom: AiCustomSuggestion, prediction: Prediction | null, log: LogData): AiRecommendationResult {
+  const names = custom.flowers.map((f) => f.name)
+  const intro =
+    names.length > 0
+      ? `Ingin buket dengan ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} dan ${names[names.length - 1]}`}? Kami bisa merangkainya khusus untuk Anda.`
+      : 'Maaf, bunga yang Anda cari belum tersedia saat ini.'
+  log.intro = intro
+  log.textSource = 'custom'
+  log.descriptions = {
+    custom: custom.flowers.map((f) => ({ flowerId: f.id, colorId: f.color.id })),
+    unavailable: custom.unavailable,
+  }
+  log.success = true
+  return {
+    eventLabel: null,
+    occasion: null,
+    confidence: prediction?.confidence ?? null,
+    maxBudget: prediction?.max_budget ?? null,
+    overBudget: false,
+    intro,
+    items: [],
+    generated: false,
+    custom,
+    note: NOTE,
+  }
+}
+
 export async function recommend(question: string, ip: string): Promise<AiRecommendationResult> {
   const started = Date.now()
-  let success = false
+  const log: LogData = { success: false }
   try {
-    const catalog = (await prisma.product.findMany({ where: { isPublished: true, isAvailable: true }, orderBy: { soldCount: 'desc' } })).map(toProduct)
-    const output = await callGemini(question, catalog)
-    if (!output.relevant) throw new AppError('VALIDATION_ERROR', OFF_TOPIC)
+    const custom = await matchCustomFlowers(question)
+    let prediction: Prediction | null
+    try {
+      prediction = await predictNeed(question)
+    } catch (err) {
+      // Layanan model mati/lambat, tetapi bunga disebut: saran custom tetap bisa diberikan
+      if (!custom || !(err instanceof AppError) || (err.code !== 'AI_UNAVAILABLE' && err.code !== 'AI_TIMEOUT')) throw err
+      log.errorCode = err.code
+      return customOnly(custom, null, log)
+    }
+    log.confidence = prediction.confidence
+    log.maxBudget = prediction.max_budget
+    // Confidence di bawah ambang (kalimat tidak jelas atau di luar topik): sarankan custom bila bunga disebut,
+    // selain itu minta pelanggan memperjelas
+    if (prediction.fallback_used || !prediction.predicted_event) {
+      log.errorCode = 'LOW_CONFIDENCE'
+      if (custom) return customOnly(custom, prediction, log)
+      throw new AppError('VALIDATION_ERROR', prediction.message || FALLBACK_MESSAGE)
+    }
+    const eventLabel = prediction.predicted_event
+    log.eventLabel = eventLabel
+    const occasion = EVENT_TO_OCCASION[eventLabel]
+    if (!occasion) {
+      console.warn(`[ai] label model "${eventLabel}" belum dipetakan ke acara katalog`)
+      log.errorCode = 'UNKNOWN_LABEL'
+      throw new AppError('AI_UNAVAILABLE')
+    }
 
-    // Validasi productId terhadap database: ID di luar katalog yang tersedia dibuang
-    const byId = new Map(catalog.map((p) => [p.id, p]))
-    const items = output.items.slice(0, env.AI_MAX_RECOMMENDATIONS).map((item) => {
-      const product = byId.get(item.productId) ?? null
-      return {
-        flowerName: item.flowerName,
-        definition: item.definition,
-        reason: item.reason,
-        product,
-        productReason: product ? item.productReason || null : null,
-      }
+    const budget = prediction.max_budget
+    const base = { isPublished: true, isAvailable: true, occasions: { has: occasion } }
+    const take = env.AI_MAX_RECOMMENDATIONS
+    let rows = await prisma.product.findMany({
+      where: budget != null ? { ...base, price: { lte: budget } } : base,
+      orderBy: [{ soldCount: 'desc' }, { price: 'asc' }],
+      take,
     })
-    if (items.length === 0) throw new AppError('AI_UNAVAILABLE')
-    success = true
-    return { intro: output.intro, items, note: NOTE }
+    // Tidak ada yang masuk anggaran: tampilkan yang termurah untuk acara itu, dengan keterangan
+    let overBudget = false
+    if (rows.length === 0 && budget != null) {
+      rows = await prisma.product.findMany({ where: base, orderBy: { price: 'asc' }, take })
+      overBudget = rows.length > 0
+    }
+    const products = rows.map(toProduct)
+    log.productIds = products.map((p) => p.id)
+
+    // Gemini hanya dipanggil bila ada produk; gagal pun produk tetap tampil
+    const reply = products.length > 0 ? await generateReply(question, eventLabel, products) : null
+    const items = mergeTexts(products, reply)
+    const generated = items.some((i) => i.source === 'gemini')
+
+    const budgetText = budget != null ? formatRupiah(budget) : null
+    const intro =
+      products.length === 0
+        ? `Belum ada produk siap jadi untuk momen ${eventLabel}. Anda bisa memesan rangkaian custom sesuai keinginan.`
+        : overBudget
+          ? `Belum ada produk untuk momen ${eventLabel} di bawah ${budgetText}. Berikut pilihan dengan harga terdekat.`
+          : generated && reply?.pembuka
+            ? reply.pembuka
+            : `Rekomendasi terbaik untuk momen ${eventLabel}${budgetText ? ` dengan anggaran hingga ${budgetText}` : ''}.`
+
+    log.intro = intro
+    log.textSource = products.length === 0 ? undefined : reply ? reply.source : 'tidak_tersedia'
+    log.errorCode = reply?.error_code ?? (products.length > 0 && !reply ? 'REPLY_UNAVAILABLE' : undefined)
+    log.descriptions = items.map((i) => ({
+      productId: i.product.id,
+      makna: i.meaning,
+      alasan: i.reason,
+      deskripsi: i.description.slice(0, 600),
+      source: i.source,
+    }))
+    log.success = true
+
+    return {
+      eventLabel,
+      occasion,
+      confidence: prediction.confidence,
+      maxBudget: budget,
+      overBudget,
+      intro,
+      items,
+      generated,
+      custom,
+      note: NOTE,
+    }
+  } catch (err) {
+    if (err instanceof AppError && !log.errorCode) log.errorCode = err.code
+    throw err
   } finally {
     await prisma.aiQueryLog
-      .create({ data: { ipHash: hashIp(ip), question: question.slice(0, 300), success, durationMs: Date.now() - started } })
+      .create({
+        data: {
+          ipHash: hashIp(ip),
+          question: question.slice(0, 300),
+          durationMs: Date.now() - started,
+          ...log,
+          maxBudget: log.maxBudget ?? undefined,
+        },
+      })
       .catch((e: unknown) => console.warn('[ai] log gagal disimpan', e))
   }
 }

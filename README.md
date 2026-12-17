@@ -42,6 +42,27 @@ Halaman admin: http://localhost:5173/admin/login dengan `ADMIN_SEED_EMAIL` dan `
 
 Jika beranda menampilkan "Gagal terhubung ke server", berarti backend belum berjalan. Jalankan `npm run dev` di folder `server`.
 
+### Layanan model rekomendasi AI (terminal lain, opsional)
+
+Halaman **Rekomendasi** memakai layanan AI tim Gen AI di folder `Gen-AI-main/model` (FastAPI, Python 3.10+). Backend memanggilnya di `AI_SERVICE_URL` (default `http://127.0.0.1:8000`):
+
+1. `POST /predict-need`: model klasifikasi menebak acara dan anggaran. Pertanyaan di luar konteks berhenti di sini.
+2. Backend mengambil maksimal 3 produk dari database (acara, stok, anggaran).
+3. `POST /generate-reply`: Gemini menulis kalimat pembuka, makna bunga, dan alasan cocok untuk produk itu. Gemini tidak memilih produk. Jika Gemini gagal, produk tetap tampil dengan deskripsi database.
+
+Setiap permintaan beserta hasilnya (acara, produk, teks Gemini) disimpan di tabel `AiQueryLog`.
+
+```bash
+cd Gen-AI-main/model
+python -m venv .venv
+.venv\Scripts\activate             # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt    # sekali saja
+copy .env.example .env             # lalu isi GEMINI_API_KEY (dari Google AI Studio)
+uvicorn main:app --port 8000       # cek: http://127.0.0.1:8000/health → model_loaded: true
+```
+
+Tanpa layanan ini, situs tetap berjalan; halaman Rekomendasi menampilkan "asisten sedang sibuk" beserta produk dari katalog.
+
 ### Pengujian
 
 ```bash
@@ -69,7 +90,7 @@ Salin `server/.env.example` (pengembangan) atau `server/.env.production.example`
 | `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD`, `ADMIN_SEED_NAME` | Akun admin yang dibuat saat `npm run db:seed`. |
 | `SUPERADMIN_SEED_EMAIL`, `SUPERADMIN_SEED_PASSWORD`, `SUPERADMIN_SEED_NAME` | Opsional. Akun Superadmin (kelola staf). Kosong di lokal = akun bawaan `superadmin@syamflorist.id`; di production wajib diisi password kuat. |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | Penyimpanan foto. Kosong saat pengembangan = foto disimpan di `server/uploads`. **Wajib di production.** |
-| `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_TIMEOUT_MS`, `AI_MAX_RECOMMENDATIONS` | Rekomendasi bunga AI. Kosong = halaman rekomendasi menampilkan pesan "asisten sedang sibuk". |
+| `AI_SERVICE_URL`, `AI_TIMEOUT_MS`, `AI_REPLY_TIMEOUT_MS`, `AI_MAX_RECOMMENDATIONS` | Rekomendasi AI dari layanan `Gen-AI-main/model`. Default `http://127.0.0.1:8000`. Layanan mati = halaman rekomendasi menampilkan pesan "asisten sedang sibuk". `GEMINI_API_KEY` diisi di `Gen-AI-main/model/.env`, bukan di server ini. |
 | `WA_GATEWAY_TOKEN`, `WA_GATEWAY_BASE_URL`, `WA_ADMIN_TARGET`, `WA_RETRY_MAX`, `WA_RETRY_DELAY_MS` | Notifikasi WhatsApp lewat Fonnte. `WA_ADMIN_TARGET` = nomor admin berformat `62...`. Token kosong = notifikasi tercatat "Gagal". |
 | `PAYMENT_BANK_NAME`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_NAME`, `PAYMENT_DP_PERCENT` | Nilai awal rekening dan persen DP, dipakai saat seed pertama. |
 | `RATE_LIMIT_LOGIN_MAX`, `RATE_LIMIT_AI_MAX`, `RATE_LIMIT_ORDER_MAX`, `CACHE_TTL_SECONDS` | Batas percobaan login (per 15 menit), rekomendasi AI (per 15 menit), pesanan (per jam), dan lama cache katalog. |

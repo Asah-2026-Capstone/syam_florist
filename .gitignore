@@ -1,2 +1,8 @@
 # Dokumen internal 
 /docs/
+
+# Lingkungan Python lokal layanan model
+Gen-AI-main/**/.venv/
+# API key Gemini layanan AI (diisi di Gen-AI-main/model/.env, jangan di-commit)
+Gen-AI-main/**/.env
+__pycache__/

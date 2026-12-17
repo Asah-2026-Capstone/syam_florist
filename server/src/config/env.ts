@@ -20,9 +20,16 @@ const schema = z.object({
   CLOUDINARY_API_SECRET: optional,
   CLOUDINARY_FOLDER: z.string().default('syam-florist'),
 
-  GEMINI_API_KEY: optional,
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  // Layanan AI rekomendasi (folder Gen-AI-main/model, FastAPI). Lokal: uvicorn di port 8000.
+  // /predict-need memakai AI_TIMEOUT_MS; /generate-reply (Gemini) memakai AI_REPLY_TIMEOUT_MS.
+  AI_SERVICE_URL: z
+    .string()
+    .url('AI_SERVICE_URL harus berupa URL, contoh http://127.0.0.1:8000')
+    .default('http://127.0.0.1:8000')
+    .transform((v) => v.replace(/\/+$/, '')),
   AI_TIMEOUT_MS: int(12_000),
+  // Layanan AI sendiri membatasi Gemini 8 detik lalu memakai teks cadangan, jadi 10 detik cukup
+  AI_REPLY_TIMEOUT_MS: int(10_000),
   AI_MAX_RECOMMENDATIONS: int(3),
 
   WA_GATEWAY_PROVIDER: z.string().default('fonnte'),

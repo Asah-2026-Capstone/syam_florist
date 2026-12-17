@@ -29,9 +29,11 @@ export function loadTestEnv() {
     SUPERADMIN_SEED_PASSWORD: TEST_SUPERADMIN.password,
     SUPERADMIN_SEED_NAME: TEST_SUPERADMIN.name,
     CLIENT_URL: 'http://localhost:5173',
-    GEMINI_API_KEY: 'kunci-gemini-pengujian',
-    GEMINI_MODEL: 'gemini-2.5-flash',
+    // Layanan model tidak pernah dipanggil sungguhan; fetch dipalsukan per kasus
+    AI_SERVICE_URL: 'http://model.test',
     AI_TIMEOUT_MS: '800',
+    // Skenario rekomendasi memanggil endpoint AI 21 kali sebelum uji rate limit (10 permintaan lagi harus kena 429)
+    RATE_LIMIT_AI_MAX: '26',
     CLOUDINARY_CLOUD_NAME: '',
     CLOUDINARY_API_KEY: '',
     CLOUDINARY_API_SECRET: '',

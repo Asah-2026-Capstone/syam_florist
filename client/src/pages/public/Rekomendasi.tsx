@@ -1,13 +1,19 @@
 import * as React from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Flower2, Info, Lightbulb, RotateCcw, SearchX, Send, ShoppingBag, Sparkles } from 'lucide-react'
+import { Flower2, Info, Lightbulb, Palette, RotateCcw, SearchX, Send, ShoppingBag, Sparkles, Wallet } from 'lucide-react'
+import { FlowerArt, toFlowerKind } from '@/components/order/flowers'
 import { ProductCard } from '@/components/product/product-card'
 import { ProductImage } from '@/components/product/product-image'
 import { Field } from '@/components/shared/field'
 import { ChipRow, FilterChip } from '@/components/shared/filter-chip'
 import { PageHeader, Price } from '@/components/shared/misc'
+import { AvailabilityBadge } from '@/components/shared/status-badge'
+import { revealProps, useReveal } from '@/hooks/use-reveal'
+import { cart } from '@/lib/custom-draft'
+import { CATEGORY_LABEL } from '@/lib/labels'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
@@ -15,16 +21,18 @@ import { useAiRecommendation, useProducts } from '@/hooks/queries'
 import { useStaticSeo } from '@/lib/seo'
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { OCCASION_KEYWORDS } from '@shared/occasion-keywords'
-import type { AiFlowerRecommendation, AiRecommendationResult } from '@/lib/types'
+import type { AiCustomSuggestion, AiRecommendationResult, AiRecommendedProduct, Occasion } from '@/lib/types'
 import { aiQuestionSchema, type AiQuestionValues } from '@/lib/validation'
 
 const QUICK = [
-  { label: 'Wisuda', question: 'Rekomendasi bunga untuk wisuda' },
+  { label: 'Wisuda', question: 'Mau cari buket buat teman wisuda, budget 400rb' },
   { label: 'Sidang', question: 'Bunga yang cocok untuk teman yang sidang skripsi' },
   { label: 'Pernikahan', question: 'Bunga untuk hadiah pernikahan sahabat' },
-  { label: 'Ulang Tahun', question: 'Bunga untuk ucapan ulang tahun ibu' },
-  { label: 'Duka Cita', question: 'Bunga untuk menyampaikan duka cita' },
-  { label: 'Grand Opening', question: 'Bunga untuk grand opening toko teman' },
+  { label: 'Ulang Tahun', question: 'Kado ulang tahun buat ibu, budget 350rb' },
+  { label: 'Romantis', question: 'Mau kasih bunga buat pacar' },
+  { label: 'Penyemangat', question: 'Sahabat sedang dirawat di rumah sakit' },
+  { label: 'Duka Cita', question: 'Mau kirim karangan bunga ke rumah duka' },
+  { label: 'Peresmian', question: 'Kantor teman buka cabang baru' },
 ]
 
 function LoadingState() {
@@ -40,7 +48,7 @@ function LoadingState() {
           <Sparkles className="size-5 animate-pulse" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-label-lg text-primary">Asisten sedang memilihkan bunga untuk Anda...</p>
+          <p className="text-label-lg text-primary">Asisten sedang mencarikan produk untuk Anda...</p>
           <p className="text-body-sm text-on-surface-variant">
             {seconds < 6 ? 'Biasanya hanya beberapa detik.' : 'Masih memproses, mohon tunggu sebentar lagi.'}
           </p>
@@ -98,58 +106,157 @@ function FailedState({ error, question, onRetry }: { error: unknown; question: s
   )
 }
 
-function FlowerCard({ item, index }: { item: AiFlowerRecommendation; index: number }) {
-  const p = item.product
+/**
+ * Satu kartu rekomendasi: makna bunga di bagian atas, lalu foto, nama, harga,
+ * alasan cocok, dan tombol. Tanpa teks Gemini, bagian atas menampilkan deskripsi produk.
+ */
+function RecommendationCard({ item, index }: { item: AiRecommendedProduct; index: number }) {
+  const { product: p } = item
+  const [revealRef, shown] = useReveal<HTMLElement>()
+  const soldOut = !p.isAvailable
+  const top = item.meaning ?? item.description
   return (
     <article
-      className="flex animate-fade-up flex-col gap-4 rounded-2xl border border-outline-variant bg-surface-container-lowest/80 p-5 shadow-sm"
-      style={{ animationDelay: `${index * 90}ms` }}
+      ref={revealRef}
+      {...revealProps(shown, index * 90)}
+      className="flex flex-col overflow-hidden rounded-[1.5rem] border border-gold/25 bg-surface-container-lowest shadow-card"
+    >
+      <header className="flex flex-col gap-2 border-b border-gold/20 bg-gold-pale/40 px-5 pb-4 pt-5">
+        <div className="flex items-center gap-2">
+          <span className="flex size-7 items-center justify-center rounded-full bg-primary text-label-md text-on-primary">{index + 1}</span>
+          <span className="text-label-md uppercase tracking-[0.12em] text-gold-deep">{item.meaning ? 'Makna bunga' : 'Tentang produk'}</span>
+        </div>
+        <p className={cn('font-display text-[19px] leading-snug text-primary', item.meaning ? 'italic' : 'line-clamp-4 text-[17px]')}>
+          {top}
+        </p>
+      </header>
+
+      <Link to={`/produk/${p.slug}`} className="group flex flex-col gap-3 p-4 pb-0 focus-visible:ring-offset-0">
+        <div className="relative">
+          <ProductImage
+            src={p.imageUrls[0]}
+            alt={p.name}
+            sizes="(min-width: 768px) 30vw, 90vw"
+            className="aspect-[4/3] rounded-[1rem]"
+            imgClassName={cn('transition-transform duration-700 ease-standard group-hover:scale-[1.04]', soldOut && 'grayscale opacity-60')}
+          />
+          <AvailabilityBadge available={p.isAvailable} className="absolute bottom-3 left-3 shadow-card" />
+        </div>
+        <div className="flex flex-col gap-0.5">
+          <p className="font-display text-[15px] italic text-gold-deep">{CATEGORY_LABEL[p.category]}</p>
+          <h3 className="line-clamp-2 font-display text-[21px] font-semibold leading-tight text-primary group-hover:underline group-hover:underline-offset-4">
+            {p.name}
+          </h3>
+          <Price value={p.price} className="pt-1 text-title-md text-secondary" />
+        </div>
+      </Link>
+
+      {item.reason && (
+        <p className="mx-4 mt-3 flex gap-2 rounded-xl bg-primary-fixed/40 p-3 text-body-sm text-on-surface">
+          <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            <strong className="font-bold">Kenapa cocok: </strong>
+            {item.reason}
+          </span>
+        </p>
+      )}
+
+      <div className="mt-auto grid grid-cols-2 gap-2 p-4">
+        <Button asChild variant="outline" size="sm">
+          <Link to={`/produk/${p.slug}`}>Lihat Detail</Link>
+        </Button>
+        {soldOut ? (
+          <Button variant="outline" size="sm" disabled aria-label={`${p.name} sedang habis`}>
+            Stok Habis
+          </Button>
+        ) : (
+          <Button asChild variant="secondary" size="sm">
+            <Link to={`/pesan?produk=${p.slug}`} aria-label={`Pesan ${p.name}`}>
+              <ShoppingBag aria-hidden="true" />
+              Pesan
+            </Link>
+          </Button>
+        )}
+      </div>
+    </article>
+  )
+}
+
+/**
+ * Saran merangkai buket custom karena pertanyaan menyebut nama bunga.
+ * Tombolnya membuka wizard custom langkah 2 dengan bunga (dan warnanya) sudah terpilih, 1 tangkai per bunga.
+ */
+function CustomSuggestionCard({ custom, occasion }: { custom: AiCustomSuggestion; occasion: Occasion | null }) {
+  const navigate = useNavigate()
+  const hasFlowers = custom.flowers.length > 0
+  const start = () => {
+    cart.startBouquetWith(
+      custom.flowers.map((f) => ({ flowerId: f.id, colorId: f.color.id, quantity: 1 })),
+      occasion ?? undefined,
+    )
+    navigate('/pesan/custom?langkah=2')
+  }
+  return (
+    <section
+      aria-labelledby="custom-suggestion-title"
+      className="flex flex-col gap-4 overflow-hidden rounded-[1.5rem] border border-gold/25 bg-surface-container-lowest p-5 shadow-card md:p-6"
     >
       <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-label-lg text-on-secondary">{index + 1}</span>
-        <div>
-          <h3 className="font-display text-headline-sm">{item.flowerName}</h3>
-          <p className="text-body-sm text-on-surface-variant">{item.definition}</p>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gold-pale text-gold-deep">
+          <Palette className="size-5" aria-hidden="true" />
+        </span>
+        <div className="flex flex-col gap-1">
+          <h2 id="custom-suggestion-title" className="font-display text-[22px] font-semibold leading-tight text-primary">
+            {hasFlowers ? 'Rangkai buket sesuai keinginan' : 'Bunga belum tersedia'}
+          </h2>
+          <p className="text-body-md text-on-surface-variant">{custom.message}</p>
         </div>
       </div>
-      <p className="flex gap-2 rounded-xl bg-primary-fixed/40 p-3 text-body-sm text-on-surface">
-        <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-        <span>
-          <strong className="font-bold">Kenapa cocok: </strong>
-          {item.reason}
-        </span>
-      </p>
-      {p ? (
-        <div className="mt-auto flex flex-col gap-3 rounded-xl border border-outline-variant p-3">
-          <div className="flex gap-3">
-            <ProductImage src={p.imageUrls[0]} alt={p.name} width={160} sizes="96px" className="w-20 shrink-0 rounded-lg" />
-            <div className="min-w-0">
-              <p className="line-clamp-2 text-title-md text-on-surface">{p.name}</p>
-              <Price value={p.price} className="text-label-lg text-secondary" />
-              {item.productReason && <p className="mt-1 line-clamp-2 text-body-sm text-on-surface-variant">{item.productReason}</p>}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link to={`/produk/${p.slug}`}>Lihat Produk</Link>
-            </Button>
-            <Button asChild variant="secondary" size="sm">
-              <Link to={`/pesan?produk=${p.slug}`}>
-                <ShoppingBag aria-hidden="true" />
-                Pesan
-              </Link>
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-auto rounded-xl border border-dashed border-outline-variant p-3 text-body-sm text-on-surface-variant">
-          Belum ada produk siap jadi dengan bunga ini.{' '}
-          <Link to="/pesan/custom" className="font-semibold text-secondary underline underline-offset-2">
-            Pesan custom
-          </Link>
-        </div>
+
+      {hasFlowers && (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {custom.flowers.map((f) => (
+            <li key={f.id} className="flex items-center gap-3 rounded-2xl border border-outline-variant bg-gold-pale/30 p-3">
+              <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-surface-container-lowest">
+                <FlowerArt kind={toFlowerKind(f.illustrationKey)} color={f.color.hex} className="size-11" />
+              </span>
+              <div className="flex min-w-0 flex-col">
+                <p className="font-display text-[18px] font-semibold leading-tight text-primary">{f.name}</p>
+                <p className="text-body-sm italic text-gold-deep">{f.meaning}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 text-body-sm text-on-surface-variant">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-3 rounded-full border border-outline-variant" style={{ backgroundColor: f.color.hex }} aria-hidden="true" />
+                    {f.color.name}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    <Price value={f.pricePerStem} className="font-semibold text-secondary" />
+                    /tangkai
+                  </span>
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </article>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        {hasFlowers ? (
+          <Button onClick={start} className="sm:w-fit">
+            <Flower2 aria-hidden="true" />
+            Rangkai Buket Custom
+          </Button>
+        ) : (
+          <Button asChild className="sm:w-fit">
+            <Link to="/pesan/custom">
+              <Flower2 aria-hidden="true" />
+              Lihat Pesanan Custom
+            </Link>
+          </Button>
+        )}
+        {hasFlowers && <p className="text-body-sm text-on-surface-variant">Warna dan jumlah tangkai bisa diubah di langkah berikutnya.</p>}
+      </div>
+    </section>
   )
 }
 
@@ -160,16 +267,47 @@ function Result({ result }: { result: AiRecommendationResult }) {
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
           <Sparkles className="size-5" aria-hidden="true" />
         </span>
-        <p className="text-body-lg text-on-surface">{result.intro}</p>
+        <p className="self-center text-body-lg text-on-surface">{result.intro}</p>
       </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        {result.items.map((item, i) => (
-          <FlowerCard key={item.flowerName} item={item} index={i} />
-        ))}
-      </div>
+      {result.custom && <CustomSuggestionCard custom={result.custom} occasion={result.occasion} />}
+      {result.overBudget && (
+        <p className="flex gap-2 rounded-xl bg-secondary-fixed/40 p-3 text-body-sm text-on-surface">
+          <Wallet className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
+          <span>
+            Harga di bawah ini melebihi anggaran Anda. Untuk anggaran yang lebih pas, coba{' '}
+            <Link to="/pesan/custom" className="font-semibold text-secondary underline underline-offset-2">
+              pesan rangkaian custom
+            </Link>
+            .
+          </span>
+        </p>
+      )}
+      {result.items.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 md:gap-5 lg:grid-cols-3">
+          {result.items.map((item, i) => (
+            <RecommendationCard key={item.product.id} item={item} index={i} />
+          ))}
+        </div>
+      ) : result.custom ? null : (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-outline-variant px-6 py-10 text-center">
+          <Flower2 className="size-8 text-secondary" aria-hidden="true" />
+          <p className="max-w-md text-body-md text-on-surface-variant">Kami bisa merangkai bunga khusus untuk momen ini sesuai keinginan Anda.</p>
+          <Button asChild>
+            <Link to="/pesan/custom">Pesan Custom</Link>
+          </Button>
+        </div>
+      )}
+      {result.items.length > 0 && result.occasion && (
+        <Button asChild variant="outline" className="self-start">
+          <Link to={`/katalog?acara=${result.occasion}`}>Lihat semua produk {result.eventLabel}</Link>
+        </Button>
+      )}
       <p className="flex gap-2 text-body-sm text-on-surface-variant">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        {result.note}
+        <span>
+          {result.note}
+          {result.generated && ' Teks penjelasan ditulis oleh AI (Gemini).'}
+        </span>
       </p>
     </div>
   )
@@ -220,7 +358,7 @@ export default function Rekomendasi() {
             Temukan bunga yang <em className="font-medium text-secondary">tepat</em>
           </>
         }
-        description="Ceritakan acara dan untuk siapa bunganya. Asisten kami akan menyarankan hingga tiga jenis bunga beserta produk yang tersedia di katalog."
+        description="Ceritakan acara dan anggaran Anda. Asisten kami mengenali kebutuhan Anda dan memilihkan hingga tiga produk yang tersedia di katalog."
       />
 
       <form
@@ -233,7 +371,7 @@ export default function Rekomendasi() {
           label="Pertanyaan Anda"
           error={form.formState.errors.question?.message}
           counter={`${question.length}/300`}
-          hint="Contoh: bunga untuk sidang skripsi sahabat, suka warna pastel."
+          hint="Contoh: buket untuk sidang skripsi sahabat, budget 300rb."
         >
           <Textarea
             {...form.register('question')}
@@ -288,9 +426,9 @@ export default function Rekomendasi() {
         ) : (
           <div className="grid gap-4 rounded-2xl border border-dashed border-outline-variant p-6 text-body-md text-on-surface-variant md:grid-cols-3">
             {[
-              'Sebutkan acaranya: wisuda, sidang, pernikahan, ulang tahun, duka, atau pembukaan usaha.',
+              'Sebutkan acaranya: wisuda, sidang, ulang tahun, pernikahan, untuk pasangan, menjenguk, duka, atau pembukaan usaha.',
               'Ceritakan untuk siapa: ibu, sahabat, pasangan, dosen, atau rekan kerja.',
-              'Tambahkan selera warna atau anggaran bila ada, agar saran lebih pas.',
+              'Tambahkan anggaran bila ada, misalnya "budget 300rb", agar produk yang tampil sesuai harga.',
             ].map((tip, i) => (
               <p key={tip} className="flex gap-3">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-fixed text-label-lg text-primary">{i + 1}</span>

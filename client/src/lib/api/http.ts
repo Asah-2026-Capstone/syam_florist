@@ -1,9 +1,16 @@
-// Klien HTTP ke backend Express. Respons mengikuti format PRD: { success, data } atau { success:false, error }.
+// Klien HTTP (Axios) ke backend Express. Respons mengikuti format PRD: { success, data } atau { success:false, error }.
+import axios, { type AxiosResponse } from 'axios'
 import type { ApiFailure, ApiSuccess } from '@shared/api-types'
 import { trackSlow } from './connection'
 import { ApiError, ERROR_MESSAGE, type ApiErrorCode } from './errors'
 
-const BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '')
+const http = axios.create({
+  baseURL: (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, ''),
+  // Cookie sesi admin ikut dikirim
+  withCredentials: true,
+  // Status gagal diproses sendiri di request() karena body-nya berisi kode & pesan error
+  validateStatus: () => true,
+})
 
 /** Dipancarkan saat sesi admin berakhir (401) agar layout admin mengarahkan ke halaman login */
 export const UNAUTHORIZED_EVENT = 'sf:unauthorized'
@@ -20,42 +27,47 @@ interface RequestOptions {
   raw?: boolean
 }
 
-function buildUrl(path: string, query?: Query) {
-  const params = new URLSearchParams()
-  for (const [k, v] of Object.entries(query ?? {})) {
-    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+/** Buang parameter kosong agar tidak ikut terkirim */
+function cleanQuery(query: Query = {}) {
+  return Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+}
+
+/** Body JSON dari server, atau null bila bukan JSON (misalnya server mati di balik proxy) */
+function parseBody<T>(data: unknown): ApiSuccess<T> | ApiFailure | null {
+  try {
+    const body: unknown = typeof data === 'string' ? JSON.parse(data) : data
+    return body && typeof body === 'object' ? (body as ApiSuccess<T> | ApiFailure) : null
+  } catch {
+    return null
   }
-  const qs = params.toString()
-  return `${BASE}${path}${qs ? `?${qs}` : ''}`
 }
 
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  let res: Response
+  let res: AxiosResponse<unknown>
   try {
     res = await trackSlow(
-      fetch(buildUrl(path, opts.query), {
+      http.request({
+        url: path,
         method: opts.method ?? (opts.json !== undefined || opts.form ? 'POST' : 'GET'),
-        credentials: 'include',
-        headers: opts.json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-        body: opts.form ?? (opts.json !== undefined ? JSON.stringify(opts.json) : undefined),
+        params: cleanQuery(opts.query),
+        // Axios mengatur Content-Type sendiri: JSON untuk objek, multipart untuk FormData
+        data: opts.form ?? opts.json,
+        responseType: opts.raw ? 'text' : 'json',
         signal: opts.signal,
       }),
     )
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    // Pembatalan lewat AbortSignal diteruskan sebagai AbortError
+    if (axios.isCancel(err)) throw new DOMException('Permintaan dibatalkan', 'AbortError')
     throw new ApiError('NETWORK_ERROR')
   }
 
-  if (opts.raw && res.ok) return (await res.text()) as T
+  const succeeded = res.status >= 200 && res.status < 300
+  if (opts.raw && succeeded) return res.data as T
 
-  let body: ApiSuccess<T> | ApiFailure | null = null
-  try {
-    body = await res.json()
-  } catch {
-    // respons bukan JSON (misalnya server mati di balik proxy)
-  }
+  const body = parseBody<T>(res.data)
 
-  if (!res.ok || !body || body.success === false) {
+  if (!succeeded || !body || body.success === false) {
     const failure = body && body.success === false ? body.error : null
     const code = (failure?.code as ApiErrorCode | undefined) ?? (res.status >= 500 || !body ? 'NETWORK_ERROR' : 'INTERNAL_ERROR')
     const error = new ApiError(code in ERROR_MESSAGE ? code : 'INTERNAL_ERROR', failure?.message, failure?.fields)

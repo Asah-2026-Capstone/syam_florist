@@ -381,13 +381,28 @@ model Review {
   @@index([isPublished, createdAt])
 }
 
+/// Riwayat rekomendasi AI: pertanyaan, hasil model klasifikasi, produk, dan teks Gemini.
 model AiQueryLog {
-  id         String   @id @default(cuid())
-  ipHash     String
-  question   String
-  success    Boolean
-  durationMs Int
-  createdAt  DateTime @default(now())
+  id           String   @id @default(cuid())
+  ipHash       String
+  question     String
+  success      Boolean
+  durationMs   Int
+  /// Label hasil model klasifikasi (misalnya "Wisuda"); null bila fallback atau gagal
+  eventLabel   String?
+  confidence   Float?
+  maxBudget    Int?
+  /// Produk yang direkomendasikan, urut seperti yang tampil
+  productIds   String[] @default([])
+  /// Kalimat pembuka yang tampil ke pelanggan
+  intro        String?
+  /// Teks tiap produk: [{ productId, makna, alasan, deskripsi, source }]
+  descriptions Json?
+  /// Asal teks: gemini, cache, cadangan (teks database), atau tidak_tersedia (layanan teks mati)
+  textSource   String?
+  /// Kode alasan gagal/cadangan, misalnya GEMINI_QUOTA_EXCEEDED atau AI_UNAVAILABLE
+  errorCode    String?
+  createdAt    DateTime @default(now())
 
   @@index([createdAt])
 }

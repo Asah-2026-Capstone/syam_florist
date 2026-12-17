@@ -264,17 +264,63 @@ export interface ShopSetting {
   whatsappAdmin: string
 }
 
-export interface AiFlowerRecommendation {
-  flowerName: string
-  definition: string
-  reason: string
-  product: Product | null
-  productReason: string | null
+/** Asal teks penjelasan: Gemini (langsung atau dari cache layanan AI), atau deskripsi produk di database */
+export type AiTextSource = 'gemini' | 'database'
+
+/** Satu produk rekomendasi beserta teks penjelasannya */
+export interface AiRecommendedProduct {
+  product: Product
+  /** 1 kalimat makna bunga dari Gemini; null bila memakai deskripsi database */
+  meaning: string | null
+  /** 1-2 kalimat alasan cocok dari Gemini; null bila memakai deskripsi database */
+  reason: string | null
+  /** Teks yang ditampilkan di kartu (Gemini atau database) */
+  description: string
+  source: AiTextSource
 }
 
+/** Bunga satuan pesanan custom yang disebut di pertanyaan, dengan warna yang dipilihkan */
+export interface AiCustomFlower {
+  id: string
+  name: string
+  meaning: string
+  illustrationKey: string | null
+  pricePerStem: number
+  color: { id: string; name: string; hex: string }
+}
+
+/** Saran merangkai buket custom karena pertanyaan menyebut nama bunga tertentu */
+export interface AiCustomSuggestion {
+  /** Bunga yang disebut dan tersedia di stok custom */
+  flowers: AiCustomFlower[]
+  /** Nama bunga yang disebut tetapi belum tersedia */
+  unavailable: string[]
+  message: string
+}
+
+/**
+ * Hasil rekomendasi (layanan AI di folder Gen-AI-main/model):
+ * model klasifikasi memilih acara & anggaran, backend memilih produk, Gemini menulis teksnya.
+ * Bila pertanyaan hanya menyebut bunga ("yang ada lily-nya") tanpa acara yang jelas,
+ * hasilnya hanya berisi saran custom (eventLabel & occasion null, items kosong).
+ */
 export interface AiRecommendationResult {
+  /** Label acara dari model, misalnya "Wisuda", "Romantis", "Penyemangat"; null bila acara tidak terbaca */
+  eventLabel: string | null
+  /** Acara di katalog yang dipakai untuk mencari produk; null bila acara tidak terbaca */
+  occasion: Occasion | null
+  /** Keyakinan model, 0 sampai 1; null bila layanan model tidak bisa dihubungi */
+  confidence: number | null
+  /** Saran pesanan custom bila pertanyaan menyebut nama bunga, atau null */
+  custom: AiCustomSuggestion | null
+  /** Anggaran maksimal yang terbaca dari pertanyaan, atau null */
+  maxBudget: number | null
+  /** true bila tidak ada produk di bawah anggaran, sehingga yang tampil adalah produk termurah untuk acara itu */
+  overBudget: boolean
   intro: string
-  items: AiFlowerRecommendation[]
+  items: AiRecommendedProduct[]
+  /** true bila setidaknya satu teks ditulis Gemini */
+  generated: boolean
   note: string
 }
 
