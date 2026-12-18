@@ -30,10 +30,16 @@
     display: block;
     min-width: 0;
     max-width: 100%;
+    /* iOS Safari menaruh teks tanggal di atas (tidak di tengah) bila appearance: none.
+       Semua input tanggal setinggi h-12 (3rem): line-height = tinggi isi (3rem - border 2px) agar teks tepat di tengah. */
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: calc(3rem - 2px);
   }
   input[type='date']::-webkit-date-and-time-value {
     text-align: left;
-    min-height: 1.5em;
+    margin: 0;
+    line-height: inherit;
   }
   input[type='date']::-webkit-calendar-picker-indicator {
     cursor: pointer;

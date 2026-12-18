@@ -41,7 +41,8 @@ export default function Tentang() {
         }
       />
 
-      <section className="mt-8 grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
+      {/* Foto dibatasi lebarnya di desktop agar tingginya seimbang dengan teks di sebelahnya */}
+      <section className="mt-8 grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="flex flex-col gap-4 text-body-lg text-on-surface-variant">
           <p>
             Syam Florist berawal dari meja kecil di rumah, merangkai buket untuk teman-teman yang sidang dan wisuda di
@@ -56,13 +57,13 @@ export default function Tentang() {
             “Setiap buket membawa cerita. Tugas kami memastikan ceritanya tersampaikan dengan indah.”
           </p>
         </div>
-        <Reveal delay={120} className="overflow-hidden rounded-[1.75rem] border border-outline-variant bg-surface-container-lowest p-2 shadow-card">
+        <Reveal delay={120} className="mx-auto w-full max-w-md overflow-hidden rounded-[1.75rem] border border-outline-variant bg-surface-container-lowest p-2 shadow-card">
           <img
             src={imageUrl(STORY_IMAGE, 720)}
             srcSet={imageSrcSet(STORY_IMAGE)}
-            sizes="(min-width: 1024px) 45vw, 92vw"
+            sizes="(min-width: 1280px) 384px, (min-width: 1024px) 352px, (min-width: 448px) 448px, 92vw"
             alt="Buket bunga campuran mawar dan bunga musiman yang baru dirangkai"
-            className="aspect-[4/5] w-full rounded-[1.4rem] object-cover sm:aspect-[4/3] lg:aspect-[4/5]"
+            className="aspect-[4/5] w-full rounded-[1.4rem] object-cover"
             loading="lazy"
           />
         </Reveal>
