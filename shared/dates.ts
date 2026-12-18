@@ -55,3 +55,24 @@ export const TIME_SLOTS: string[] = Array.from({ length: 25 }, (_, i) => {
 export function isValidTimeSlot(slot: string) {
   return TIME_SLOTS.includes(slot)
 }
+
+/** Minggu toko buka lebih singkat: 09.00 sampai 17.00 */
+export const SUNDAY_HOURS = { open: '09.00', close: '17.00' }
+
+/** Hari dalam minggu dari tanggal YYYY-MM-DD (0 = Minggu) */
+export function dayOfWeek(date: string) {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+}
+
+/** Jam buka-tutup untuk tanggal tertentu; tanpa tanggal memakai jam hari biasa */
+export function openHoursFor(date?: string) {
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && dayOfWeek(date) === 0) return SUNDAY_HOURS
+  return { open: TIME_SLOTS[0], close: TIME_SLOTS[TIME_SLOTS.length - 1] }
+}
+
+/** Slot jam yang tersedia pada tanggal ambil/kirim tertentu */
+export function timeSlotsFor(date?: string) {
+  const { open, close } = openHoursFor(date)
+  return TIME_SLOTS.filter((s) => s >= open && s <= close)
+}

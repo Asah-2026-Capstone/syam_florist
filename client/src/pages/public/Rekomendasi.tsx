@@ -29,7 +29,7 @@ const QUICK = [
   { label: 'Sidang', question: 'Bunga yang cocok untuk teman yang sidang skripsi' },
   { label: 'Pernikahan', question: 'Bunga untuk hadiah pernikahan sahabat' },
   { label: 'Ulang Tahun', question: 'Kado ulang tahun buat ibu, budget 350rb' },
-  { label: 'Romantis', question: 'Mau kasih bunga buat pacar' },
+  { label: 'Romantis', question: 'Bunga untuk dinner bersama pacar' },
   { label: 'Penyemangat', question: 'Sahabat sedang dirawat di rumah sakit' },
   { label: 'Duka Cita', question: 'Mau kirim karangan bunga ke rumah duka' },
   { label: 'Peresmian', question: 'Kantor teman buka cabang baru' },

@@ -9,8 +9,8 @@ export const PAYMENT_ACCOUNT = {
 export const SHOP_INFO = {
   name: 'Syam Florist',
   city: 'Depok',
-  instagram: 'syamflorist',
-  instagramUrl: 'https://instagram.com/syamflorist',
+  instagram: 'syamflorist_toko_bunga_depok',
+  instagramUrl: 'https://www.instagram.com/syamflorist_toko_bunga_depok/',
   tiktokUrl: 'https://tiktok.com/@syamflorist',
   // Lokasi toko di Google Maps (Jl. Komjen Pol. M. Jasin, Cimanggis)
   mapsUrl: 'https://maps.app.goo.gl/GVvP6NYHWFAn7TBr9',

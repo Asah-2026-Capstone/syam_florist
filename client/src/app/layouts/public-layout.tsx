@@ -138,9 +138,10 @@ function Footer() {
               href={SHOP_INFO.instagramUrl}
               target="_blank"
               rel="noreferrer"
+              aria-label={`Instagram @${SHOP_INFO.instagram}`}
               className="inline-flex min-h-11 items-center rounded-full border border-gold-light/40 px-4 text-label-lg transition-colors hover:bg-on-primary/10"
             >
-              Instagram @{SHOP_INFO.instagram}
+              Instagram
             </a>
             <a
               href={SHOP_INFO.tiktokUrl}

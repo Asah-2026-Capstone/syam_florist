@@ -26,7 +26,7 @@ import { useCreateOrder, useCustomOptions, useProducts, useShopSetting } from '@
 import { ApiError, errorMessage } from '@/lib/api/errors'
 import { cart, draftEstimate, draftToCustomItem, useOrderCart, type CustomItemPayload } from '@/lib/custom-draft'
 import { formatPriceRangeCompact, formatPriceRangeShort, hasFixedPrice, type PriceRange } from '@/lib/custom-estimate'
-import { TIME_SLOTS, pickupDateBounds } from '@/lib/dates'
+import { SUNDAY_HOURS, openHoursFor, pickupDateBounds, timeSlotsFor } from '@/lib/dates'
 import { applyServerErrors } from '@/lib/form-errors'
 import { formatDate, formatRupiah } from '@/lib/format'
 import { CATEGORY_LABEL, CUSTOM_KIND_LABEL, CUSTOM_SIZE_LABEL, METHOD_LABEL } from '@/lib/labels'
@@ -342,6 +342,12 @@ export default function Pesan() {
   const fixedPrice = isCustom && allFixedPrice(customLines)
   const canAddRow = itemRows.fields.length < MAX_ORDER_ITEMS
   const bounds = pickupDateBounds(isCustom ? 'CUSTOM' : 'PRODUK')
+  // Slot jam mengikuti tanggal: Minggu hanya 09.00–17.00
+  const timeSlots = timeSlotsFor(values.pickupDate)
+  const hours = openHoursFor(values.pickupDate)
+  React.useEffect(() => {
+    if (values.pickupTime && !timeSlots.includes(values.pickupTime)) setValue('pickupTime', '', { shouldValidate: true })
+  }, [values.pickupDate]) // eslint-disable-line react-hooks/exhaustive-deps
   const hasCatalog = lines.length > 0
 
   const editCustom = (index: number) => {
@@ -612,7 +618,7 @@ export default function Pesan() {
               >
                 <Input {...register('pickupDate')} type="date" min={bounds.min} max={bounds.max} icon={<CalendarDays aria-hidden="true" />} />
               </Field>
-              <Field id="pickupTime" label="Jam" required error={errors.pickupTime?.message} hint="Slot 08.00–20.00 WIB, setiap 30 menit.">
+              <Field id="pickupTime" label="Jam" required error={errors.pickupTime?.message} hint={`Slot ${hours.open}–${hours.close} WIB, setiap 30 menit. Minggu ${SUNDAY_HOURS.open}–${SUNDAY_HOURS.close}.`}>
                 {(fieldProps) => (
                   <Controller
                     control={control}
@@ -625,7 +631,7 @@ export default function Pesan() {
                         onValueChange={field.onChange}
                         onBlur={field.onBlur}
                         placeholder="Pilih jam"
-                        options={TIME_SLOTS.map((s) => ({ value: s, label: `${s} WIB` }))}
+                        options={timeSlots.map((s) => ({ value: s, label: `${s} WIB` }))}
                       />
                     )}
                   />

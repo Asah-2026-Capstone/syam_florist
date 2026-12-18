@@ -1,7 +1,7 @@
 // Skema Zod untuk seluruh form. Aturan mengikuti PRD Bab 6. Skema yang sama akan dipakai ulang di backend (Tahap 2).
 import { z } from 'zod'
 import { CATEGORIES, FULFILLMENT_METHODS, OCCASIONS, PAYMENT_METHODS, ROLES, SETTABLE_PAYMENT_STATUSES } from './types'
-import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from './dates'
+import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, openHoursFor, pickupDateBounds, timeSlotsFor, todayWib } from './dates'
 import { formatDate } from './format'
 import { isValidWhatsapp } from './phone'
 import { ORDER_CODE_PATTERN } from './order-code'
@@ -111,6 +111,10 @@ export function makeOrderSchema(now: Date = new Date()) {
             path: ['pickupDate'],
             message: `Tanggal paling lambat ${formatDate(max)} (${MAX_DAYS_AHEAD} hari ke depan).`,
           })
+        }
+        if (TIME_SLOTS.includes(data.pickupTime) && !timeSlotsFor(data.pickupDate).includes(data.pickupTime)) {
+          const { open, close } = openHoursFor(data.pickupDate)
+          ctx.addIssue({ code: 'custom', path: ['pickupTime'], message: `Hari Minggu toko buka ${open}–${close} WIB. Pilih jam lain.` })
         }
       }
     })

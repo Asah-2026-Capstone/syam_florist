@@ -23,6 +23,18 @@
   :focus-visible {
     @apply outline-none ring-2 ring-secondary/60 ring-offset-2 ring-offset-background;
   }
+  /* iOS Safari memberi input tanggal lebar bawaan yang melebihi kontainer; paksa ikut lebar induk. */
+  input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input[type='date']::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.5em;
+  }
   input[type='date']::-webkit-calendar-picker-indicator {
     cursor: pointer;
     opacity: 0.7;

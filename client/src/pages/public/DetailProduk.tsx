@@ -185,7 +185,7 @@ export default function DetailProduk() {
             <ul className="grid gap-3 rounded-2xl border border-outline-variant bg-surface-container-low/80 p-4 text-body-sm text-on-surface">
               <li className="flex gap-3">
                 <CalendarCheck className="size-5 shrink-0 text-secondary" aria-hidden="true" />
-                Pesan paling cepat untuk besok (H+1). Jam ambil 08.00–20.00 WIB.
+                Pesan paling cepat untuk besok (H+1). Jam ambil 08.00–20.00 WIB (Minggu 09.00–17.00).
               </li>
               <li className="flex gap-3">
                 <Truck className="size-5 shrink-0 text-secondary" aria-hidden="true" />

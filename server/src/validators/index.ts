@@ -1,7 +1,7 @@
 // Skema Zod sisi server untuk setiap body, query, dan parameter (PRD Bab 6 & 8).
 // Aturan tanggal, slot, WhatsApp, dan kode pesanan memakai fungsi yang sama dengan frontend (/shared).
 import { z } from 'zod'
-import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, pickupDateBounds, todayWib } from '@shared/dates'
+import { MAX_DAYS_AHEAD, TIME_SLOTS, diffDays, openHoursFor, pickupDateBounds, timeSlotsFor, todayWib } from '@shared/dates'
 import { formatDate } from '@shared/format'
 import { ORDER_CODE_PATTERN } from '@shared/order-code'
 import { MAX_ORDER_ITEMS } from '@shared/order-rules'
@@ -179,6 +179,10 @@ export function makeCreateOrderSchema(now: Date = new Date()) {
           path: ['pickupDate'],
           message: `Tanggal paling lambat ${formatDate(max)} (${MAX_DAYS_AHEAD} hari ke depan).`,
         })
+      }
+      if (TIME_SLOTS.includes(d.pickupTime) && !timeSlotsFor(d.pickupDate).includes(d.pickupTime)) {
+        const { open, close } = openHoursFor(d.pickupDate)
+        ctx.addIssue({ code: 'custom', path: ['pickupTime'], message: `Hari Minggu toko buka ${open}–${close} WIB. Pilih jam lain.` })
       }
     })
     .transform((d) => ({ ...d, type: orderType(d) }))

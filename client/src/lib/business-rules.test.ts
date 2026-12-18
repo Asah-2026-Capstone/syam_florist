@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TIME_SLOTS, addDays, pickupDateBounds, todayWib } from './dates'
+import { TIME_SLOTS, addDays, pickupDateBounds, timeSlotsFor, todayWib } from './dates'
 import { formatPhone, formatRupiah } from './format'
 import { ORDER_CODE_PATTERN, generateOrderCode, orderCodePrefix } from './order-code'
 import { checkOrderTransition, checkPaymentTransition, countsAsRevenue, dpAmount, hasPendingProof } from './order-rules'
@@ -26,6 +26,15 @@ describe('tanggal & slot jam', () => {
     expect(TIME_SLOTS.at(-1)).toBe('20.00')
     expect(TIME_SLOTS).toHaveLength(25)
     expect(TIME_SLOTS).toContain('10.30')
+  })
+  it('Minggu hanya 09.00–17.00, hari lain 08.00–20.00', () => {
+    // 2026-12-20 = Minggu, 2026-12-19 = Sabtu
+    const sunday = timeSlotsFor('2026-12-20')
+    expect(sunday[0]).toBe('09.00')
+    expect(sunday.at(-1)).toBe('17.00')
+    expect(sunday).toHaveLength(17)
+    expect(timeSlotsFor('2026-12-19')).toEqual(TIME_SLOTS)
+    expect(timeSlotsFor('')).toEqual(TIME_SLOTS)
   })
 })
 
@@ -257,6 +266,10 @@ describe('validasi form', () => {
   it('menolak tanggal hari ini, custom H+1, dan >60 hari', () => {
     expect(schema.safeParse({ ...valid, pickupDate: '2026-11-01' }).success).toBe(false)
     expect(schema.safeParse({ ...valid, type: 'CUSTOM', pickupDate: '2026-11-02' }).success).toBe(false)
+    // 8 Nov 2026 = Minggu: 17.00 boleh, 17.30 dan 08.30 ditolak
+    expect(schema.safeParse({ ...valid, pickupDate: '2026-11-08', pickupTime: '17.00' }).success).toBe(true)
+    expect(schema.safeParse({ ...valid, pickupDate: '2026-11-08', pickupTime: '17.30' }).success).toBe(false)
+    expect(schema.safeParse({ ...valid, pickupDate: '2026-11-08', pickupTime: '08.30' }).success).toBe(false)
     expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 61) }).success).toBe(false)
     expect(schema.safeParse({ ...valid, pickupDate: addDays('2026-11-01', 60) }).success).toBe(true)
   })
